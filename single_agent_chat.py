@@ -53,14 +53,15 @@ def get_llm(model_name: str):
 
 schema_template = load_schema_template()
 
-# Define available models
-available_models = [
-    "inception/mercury-3",
-]
+# Define available models from configuration secrets
+available_models = Config.get_available_models()
 
-# Initialize the selected model in session state if it doesn't exist
-if "sa_selected_model" not in st.session_state:
-    st.session_state.sa_selected_model = "inception/mercury-3"  # Default model
+# Initialize the selected model in session state if it doesn't exist or is no longer available
+if (
+    "sa_selected_model" not in st.session_state
+    or st.session_state.sa_selected_model not in available_models
+):
+    st.session_state.sa_selected_model = available_models[0]
 
 
 # Define callback for model selection changes

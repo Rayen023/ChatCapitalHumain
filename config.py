@@ -17,6 +17,12 @@ class Config:
     # Core API Configuration
     OPENROUTER_API_KEY = "OPENROUTER_API_KEY"
     OPENROUTER_BASE_URL = "OPENROUTER_BASE_URL"
+
+    # Model Configuration
+    DEFAULT_MODEL = "DEFAULT_MODEL"
+    FLASH_MODEL = "FLASH_MODEL"
+    AVAILABLE_MODELS = "AVAILABLE_MODELS"
+    FALLBACK_DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
     
     # Database Configuration
     DB_URL = "db_url"
@@ -51,14 +57,20 @@ class Config:
         Returns:
             Value of the environment variable or None if not found
         """
-        if var_name in os.environ:
-            return os.environ[var_name]
+        value = os.environ.get(var_name)
+        if value is not None and value.strip() != "":
+            return value.strip()
         
         # Fallback to Streamlit secrets (if secrets.toml exists)
         # Note: Accessing st.secrets triggers file lookup, which raises an error if secrets.toml doesn't exist
         try:
             if var_name in st.secrets:
-                return st.secrets[var_name]
+                secret_value = st.secrets[var_name]
+                if isinstance(secret_value, str):
+                    if secret_value.strip() != "":
+                        return secret_value.strip()
+                elif secret_value is not None:
+                    return secret_value
         except (FileNotFoundError, KeyError, AttributeError):
             pass
         
@@ -103,6 +115,12 @@ class Config:
         secrets_content += f'\nLANGSMITH_TRACING = {str(Config.LANGSMITH_TRACING).lower()}\n'
         secrets_content += f'LANGSMITH_PROJECT = "{Config.LANGSMITH_PROJECT}"\n'
         
+        secrets_content += "\n# Models\n"
+        for var in (Config.DEFAULT_MODEL, Config.FLASH_MODEL, Config.AVAILABLE_MODELS):
+            value = Config.get_env_variable(var)
+            if value:
+                secrets_content += f'{var} = "{value}"\n'
+
         secrets_content += "\n# Database\n"
         db_url = Config.get_env_variable(Config.DB_URL)
         if db_url:
@@ -132,6 +150,29 @@ class Config:
             "openai_api_key": Config.get_env_variable(Config.OPENROUTER_API_KEY),
             "openai_api_base": Config.get_env_variable(Config.OPENROUTER_BASE_URL),
         }
+
+    @staticmethod
+    def get_default_model() -> str:
+        """Get default LLM model name."""
+        return Config.get_env_variable(Config.DEFAULT_MODEL) or Config.FALLBACK_DEFAULT_MODEL
+
+    @staticmethod
+    def get_flash_model() -> str:
+        """Get flash LLM model name."""
+        return Config.get_env_variable(Config.FLASH_MODEL) or Config.get_default_model()
+
+    @staticmethod
+    def get_available_models() -> list[str]:
+        """Get available model options for the single-agent selector."""
+        raw = Config.get_env_variable(Config.AVAILABLE_MODELS)
+        if raw:
+            if isinstance(raw, (list, tuple)):
+                models = [str(m).strip() for m in raw if str(m).strip()]
+            else:
+                models = [m.strip() for m in str(raw).split(",") if m.strip()]
+            if models:
+                return models
+        return [Config.get_default_model()]
     
     @staticmethod
     def get_database_url() -> Optional[str]:

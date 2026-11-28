@@ -22,7 +22,7 @@ def _get_sql_database():
 
 
 default_llm = ChatOpenAI(
-    model_name="inception/mercury-3",
+    model_name=Config.get_default_model(),
     **Config.get_openrouter_config(),
     temperature=0,
     max_tokens=8096,
@@ -30,7 +30,7 @@ default_llm = ChatOpenAI(
 )
 
 flash_llm = ChatOpenAI(
-    model_name="inception/mercury-3",
+    model_name=Config.get_flash_model(),
     **Config.get_openrouter_config(),
     temperature=0,
     max_tokens=8096,

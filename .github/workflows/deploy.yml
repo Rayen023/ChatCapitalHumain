@@ -79,6 +79,9 @@ jobs:
             -e VOYAGE_API_KEY="${{ secrets.VOYAGE_API_KEY }}" \
             -e OPENROUTER_API_KEY="${{ secrets.OPENROUTER_API_KEY }}" \
             -e OPENROUTER_BASE_URL="${{ secrets.OPENROUTER_BASE_URL }}" \
+            -e DEFAULT_MODEL="${{ secrets.DEFAULT_MODEL }}" \
+            -e FLASH_MODEL="${{ secrets.FLASH_MODEL }}" \
+            -e AVAILABLE_MODELS="${{ secrets.AVAILABLE_MODELS }}" \
             -e LANGSMITH_TRACING="${{ secrets.LANGSMITH_TRACING }}" \
             -e LANGSMITH_ENDPOINT="${{ secrets.LANGSMITH_ENDPOINT }}" \
             -e LANGSMITH_API_KEY="${{ secrets.LANGSMITH_API_KEY }}" \
