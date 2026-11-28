@@ -251,6 +251,20 @@ def display_message_history():
 display_message_history()
 
 
+def _extract_text_content(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "".join(parts)
+    return ""
+
+
 async def invoke_our_graph(user_input, callables, thread_id):
     if not isinstance(callables, list):
         raise TypeError("callables must be a list")
@@ -271,17 +285,19 @@ async def invoke_our_graph(user_input, callables, thread_id):
         },
         stream_mode="messages",
     ):
-        if (
-            not isinstance(event[0], ToolMessage)
-            and event[0].content
-            and event[1]["langgraph_node"] == "agent"
-        ):
-            content = event[0].content
-            accumulated_content += content
-            message_placeholder.write(accumulated_content)
+        message_chunk, metadata = event[0], event[1]
+        node_name = metadata.get("langgraph_node")
 
-        if event[1]["langgraph_node"] != "agent":
+        if isinstance(message_chunk, ToolMessage) or node_name not in ("agent", "chatbot"):
             accumulated_content = ""
+            message_placeholder.empty()
+            continue
+
+        if isinstance(message_chunk, AIMessage):
+            content = _extract_text_content(message_chunk.content)
+            if content:
+                accumulated_content += content
+                message_placeholder.write(accumulated_content)
 
     # After streaming completes, add the final message to session state if it has content
     if accumulated_content:

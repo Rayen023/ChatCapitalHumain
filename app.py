@@ -15,38 +15,10 @@ st.set_page_config(
 
 
 from langchain_core.messages import AIMessage, HumanMessage
-from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 from utils.schema import show_questions_in_sidebar, show_schema_in_sidebar
 from utils.sidebar import enable_login
 from utils.sidebar_search import search_documents, search_questions
-
-
-def get_context_data():
-    ctx = get_script_run_ctx()
-
-    pages_dict = ctx.pages_manager.get_pages() if ctx and hasattr(ctx, "pages_manager") else {}
-    current_page = (
-        ctx.pages_manager.intended_page_name
-        if ctx and hasattr(ctx, "pages_manager")
-        else None
-    )
-
-    main_app_hash = None
-    single_agent_chat_hash = None
-    for _, value in pages_dict.items():
-        if value["page_name"] == "Langgraph : Multi Agents":
-            main_app_hash = value["page_script_hash"]
-        elif value["page_name"] == "Single Agent":
-            single_agent_chat_hash = value["page_script_hash"]
-
-    return {
-        "ctx": ctx,
-        "current_page": current_page,
-        "main_app_hash": main_app_hash,
-        "single_agent_chat_hash": single_agent_chat_hash,
-        "current_hash": getattr(ctx, "page_script_hash", None),
-    }
 
 
 # Constants (kept outside of functions for cleaner code)
@@ -96,15 +68,11 @@ def to_async(func):
     return wrapper
 
 
-def process_example_question():
+def process_example_question(is_single_agent: bool):
     if "_example_question" in st.session_state:
-        ctx_data = get_context_data()
         example_q = st.session_state["_example_question"]
 
-        if (
-            ctx_data["current_hash"] == ctx_data["single_agent_chat_hash"]
-            or ctx_data["current_page"] == "single_agent_chat"
-        ):
+        if is_single_agent:
             st.session_state["single_messages"].append(HumanMessage(content=example_q))
         else:
             st.session_state["messages"].append(HumanMessage(content=example_q))
@@ -112,15 +80,10 @@ def process_example_question():
         del st.session_state["_example_question"]
 
 
-def get_sidebar_info(page_hash, single_agent_chat_hash, current_page):
-    if (
-        page_hash == single_agent_chat_hash
-        or single_agent_chat_hash is None
-        or current_page == "single_agent_chat"
-    ):
+def get_sidebar_info(is_single_agent: bool):
+    if is_single_agent:
         return "Chatbot utilisant un single agent pour l'interrogation du dataset 'Capital Humain' et la réponse aux questions posées."
-    else:
-        return "Chatbot utilisant une architecture multi-agent LangGraph avec human-in-the-loop pour l'interrogation du dataset 'Capital Humain' et la visualisation des workflows sous forme de graphs."
+    return "Chatbot utilisant une architecture multi-agent LangGraph avec human-in-the-loop pour l'interrogation du dataset 'Capital Humain' et la visualisation des workflows sous forme de graphs."
 
 
 # Main function to run the app
@@ -128,32 +91,28 @@ def main():
     # Initialize session state
     initialize_session_state()
 
-    # Get context data (cached)
-    ctx_data = get_context_data()
-
-    # Display model selector (assuming this is lightweight or already optimized)
+    # Page navigation
+    single_agent_page = st.Page("single_agent_chat.py", title="Single Agent")
+    multi_agent_page = st.Page("multi_agent_chat.py", title="Langgraph : Multi Agents")
+    pages = {
+        "CapitalHumain Agents": [
+            single_agent_page,
+            multi_agent_page,
+        ],
+    }
+    pg = st.navigation(pages)
+    is_single_agent = pg == single_agent_page
 
     # Process example questions if they exist
-    process_example_question()
+    process_example_question(is_single_agent)
 
     # Create sidebar
     with st.sidebar:
-        
         if not DEBUGGING:
-            if (
-                ctx_data["ctx"].page_script_hash == ctx_data["single_agent_chat_hash"]
-                or ctx_data["current_page"] == "single_agent_chat"
-            ):
-                enable_login("single_messages")
-            else:
-                enable_login()
+            enable_login("single_messages" if is_single_agent else "messages")
 
         # Get and display the appropriate sidebar info
-        sidebar_info = get_sidebar_info(
-            ctx_data["current_hash"],
-            ctx_data["single_agent_chat_hash"],
-            ctx_data["current_page"],
-        )
+        sidebar_info = get_sidebar_info(is_single_agent)
         st.markdown(
         "<div style='text-align: center; color: gray; font-size: 0.8em;'>"
         "© R. Ghali et S. A. Selouani 2025."
@@ -198,15 +157,6 @@ def main():
         show_schema_in_sidebar()
     show_questions_in_sidebar()
 
-    # Page navigation
-    pages = {
-        "CapitalHumain Agents": [
-            st.Page("single_agent_chat.py", title="Single Agent"),
-            st.Page("multi_agent_chat.py", title="Langgraph : Multi Agents"),
-        ],
-    }
-
-    pg = st.navigation(pages)
     pg.run()
 
 
