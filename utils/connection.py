@@ -20,8 +20,11 @@ threading.Thread(
 ).start()
 
 # Create the Motor client using the background loop
-client = motor.motor_asyncio.AsyncIOMotorClient(
-    get_env_variable("MONGO_URI"), io_loop=_background_loop
+_mongo_uri = get_env_variable("MONGO_URI")
+client = (
+    motor.motor_asyncio.AsyncIOMotorClient(_mongo_uri, io_loop=_background_loop)
+    if _mongo_uri
+    else None
 )
-db = client["capitalhumain_db"]
-collection = db["capitalhumain_convs"]
+db = client["capitalhumain_db"] if client is not None else None
+collection = db["capitalhumain_convs"] if db is not None else None

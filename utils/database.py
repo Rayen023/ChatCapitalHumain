@@ -1,11 +1,10 @@
 import asyncio
-import threading
 from datetime import datetime
 
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 
-from utils.connection import collection
+from utils.connection import _background_loop, collection
 
 
 def message_to_dict(msg):
@@ -17,24 +16,12 @@ def message_to_dict(msg):
     return {}
 
 
-# Create and start a background event loop
-_background_loop = asyncio.new_event_loop()
-
-
-def start_background_loop(loop):
-    asyncio.set_event_loop(loop)
-    loop.run_forever()
-
-
-threading.Thread(
-    target=start_background_loop, args=(_background_loop,), daemon=True
-).start()
-
-
 async def save_chat_logs_async(email, messages, thread_id):
+    if collection is None:
+        return
     messages_to_save = [message_to_dict(msg) for msg in messages]
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    result = await collection.update_one(
+    await collection.update_one(
         {"_id": thread_id},
         {
             "$set": {
@@ -45,8 +32,6 @@ async def save_chat_logs_async(email, messages, thread_id):
         },
         upsert=True,
     )
-    # Optionally log the result to verify the save:
-    print("Save result:", result.raw_result)
 
 
 def save_chat_logs(messages_key="messages"):

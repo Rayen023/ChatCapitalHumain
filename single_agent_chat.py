@@ -23,18 +23,44 @@ APP_ICON_PATH = "images/deer.png"
 USER_AVATAR_PATH = "images/avataruser.png"
 WELCOME_MESSAGE = "Comment puis-je vous aider ? | How can I help you ?"
 SCHEMA_TEMPLATE_PATH = os.path.join("utils", "schema_template.txt")
-with open(SCHEMA_TEMPLATE_PATH, "r", encoding="utf-8") as file:
-    schema_template = file.read()
 DEBUGGING = Config.is_debugging()
+
+
+@st.cache_data
+def load_schema_template() -> str:
+    with open(SCHEMA_TEMPLATE_PATH, "r", encoding="utf-8") as file:
+        return file.read()
+
+
+@st.cache_resource
+def get_sql_database():
+    engine = create_engine(Config.get_database_url())
+    return SQLDatabase(engine)
+
+
+@st.cache_resource
+def get_llm(model_name: str):
+    return ChatOpenAI(
+        **Config.get_openrouter_config(),
+        model_name=model_name,
+        temperature=0,
+        max_tokens=8096,
+        timeout=None,
+        max_retries=2,
+        streaming=True,
+    )
+
+
+schema_template = load_schema_template()
 
 # Define available models
 available_models = [
-    "~anthropic/claude-haiku-latest",
+    "inception/mercury-3",
 ]
 
 # Initialize the selected model in session state if it doesn't exist
 if "sa_selected_model" not in st.session_state:
-    st.session_state.sa_selected_model = "~anthropic/claude-haiku-latest"  # Default model
+    st.session_state.sa_selected_model = "inception/mercury-3"  # Default model
 
 
 # Define callback for model selection changes
@@ -54,33 +80,17 @@ st.sidebar.selectbox(
     on_change=on_model_change,
 )
 
-# Add any other sidebar elements that were previously there
-
-MODEL_CONFIG = {
-    "model_name": st.session_state.sa_selected_model,
-    "temperature": 0,
-    "max_tokens": 8096,
-    "timeout": None,
-    "max_retries": 2,
-    "streaming": True,
-}
-
-llm = ChatOpenAI(
-    **Config.get_openrouter_config(),
-    **MODEL_CONFIG,
-)
+llm = get_llm(st.session_state.sa_selected_model)
 
 
 class State(MessagesState):
     """Represents the state of our graph."""
 
-    # Use the built-in message state handler
     messages: Annotated[list[BaseMessage], add_messages]
 
 
 if "db" not in st.session_state:
-    engine = create_engine(Config.get_database_url())
-    st.session_state.db = SQLDatabase(engine)
+    st.session_state.db = get_sql_database()
 
 if "single_messages" not in st.session_state:
     st.session_state["single_messages"] = [AIMessage(content=WELCOME_MESSAGE)]
@@ -164,18 +174,11 @@ def chatbot(state: State) -> dict:
     )
 
     # Setup SQL tools
-    if "db" not in st.session_state:
-        engine = create_engine(Config.get_database_url())
-        st.session_state.db = SQLDatabase(engine)
+    db = st.session_state.get("db") or get_sql_database()
+    st.session_state.db = db
 
-    toolkit = SQLDatabaseToolkit(db=st.session_state.db, llm=llm)
-    tools = toolkit.get_tools()
-    print(f"Tools: {tools}")
-    print(f"type: {type(tools)}")
-    for index, tool in enumerate(tools):
-        print(f"Tool {index}: {tool.name}")
-    # remove index 1 2 and 3
-    tools = tools[:1]
+    toolkit = SQLDatabaseToolkit(db=db, llm=llm)
+    tools = toolkit.get_tools()[:1]
 
     # Create the ReAct agent with the tools and prompt
     agent_executor = create_react_agent(llm, tools=tools, prompt=prompt)

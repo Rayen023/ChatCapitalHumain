@@ -25,13 +25,16 @@ from utils.sidebar_search import search_documents, search_questions
 def get_context_data():
     ctx = get_script_run_ctx()
 
-    pages_dict = ctx.pages_manager.get_pages()
-    current_page = ctx.pages_manager.intended_page_name
+    pages_dict = ctx.pages_manager.get_pages() if ctx and hasattr(ctx, "pages_manager") else {}
+    current_page = (
+        ctx.pages_manager.intended_page_name
+        if ctx and hasattr(ctx, "pages_manager")
+        else None
+    )
 
-    # Find page hashes
     main_app_hash = None
     single_agent_chat_hash = None
-    for key, value in pages_dict.items():
+    for _, value in pages_dict.items():
         if value["page_name"] == "Langgraph : Multi Agents":
             main_app_hash = value["page_script_hash"]
         elif value["page_name"] == "Single Agent":
@@ -42,7 +45,7 @@ def get_context_data():
         "current_page": current_page,
         "main_app_hash": main_app_hash,
         "single_agent_chat_hash": single_agent_chat_hash,
-        "current_hash": ctx.page_script_hash,
+        "current_hash": getattr(ctx, "page_script_hash", None),
     }
 
 
@@ -55,7 +58,6 @@ DEBUGGING = Config.is_debugging()
 # Initialize session state variables
 def initialize_session_state():
     if "initialized" not in st.session_state:
-        # Initialize message arrays if they don't exist
         if "single_messages" not in st.session_state:
             st.session_state["single_messages"] = [AIMessage(content=WELCOME_MESSAGE)]
 
@@ -68,21 +70,16 @@ def initialize_session_state():
         st.session_state["initialized"] = True
 
 
-# Reset chat - implemented as a fragment for efficiency
-@st.fragment
 def reset_chat_history():
     st.session_state["single_messages"] = [AIMessage(content=WELCOME_MESSAGE)]
     st.session_state["messages"] = [AIMessage(content=WELCOME_MESSAGE)]
     st.session_state["thread_id"] = str(uuid.uuid4())
 
-    # Clean up specific states
     for key in ["in_human_feedback_state", "schema_template"]:
         if key in st.session_state:
             del st.session_state[key]
 
 
-# Toggle debug panel - implemented as a fragment
-@st.fragment
 def toggle_debug_panel():
     """Toggle the visibility of the debug panel."""
     st.session_state["show_debug_panel"] = not st.session_state.get(
@@ -99,15 +96,13 @@ def to_async(func):
     return wrapper
 
 
-# Handle example questions as a fragment for better reactivity
-@st.fragment
 def process_example_question():
     if "_example_question" in st.session_state:
         ctx_data = get_context_data()
         example_q = st.session_state["_example_question"]
 
         if (
-            ctx_data["ctx"].page_script_hash == ctx_data["single_agent_chat_hash"]
+            ctx_data["current_hash"] == ctx_data["single_agent_chat_hash"]
             or ctx_data["current_page"] == "single_agent_chat"
         ):
             st.session_state["single_messages"].append(HumanMessage(content=example_q))
@@ -117,14 +112,10 @@ def process_example_question():
         del st.session_state["_example_question"]
 
 
-# Cached sidebar info based on current page
 def get_sidebar_info(page_hash, single_agent_chat_hash, current_page):
-    print(
-        f"Page Hash: {page_hash}, Single App Hash: {single_agent_chat_hash}, Current Page: {current_page}"
-    )
     if (
         page_hash == single_agent_chat_hash
-        or single_agent_chat_hash == None
+        or single_agent_chat_hash is None
         or current_page == "single_agent_chat"
     ):
         return "Chatbot utilisant un single agent pour l'interrogation du dataset 'Capital Humain' et la réponse aux questions posées."
@@ -176,7 +167,7 @@ def main():
             "Nouveau chat",
             on_click=reset_chat_history,
             icon=":material/edit_square:",
-            use_container_width=True,
+            width="stretch",
         )
         
         # Debug panel toggle
@@ -185,7 +176,7 @@ def main():
                 "Show Session State",
                 on_click=toggle_debug_panel,
                 key="debug_button",
-                use_container_width=True,
+                width="stretch",
             )
 
             # Show debug panel if enabled

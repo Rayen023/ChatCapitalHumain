@@ -1,3 +1,4 @@
+import json
 from typing import Dict, List, Optional
 
 import streamlit as st
@@ -9,13 +10,19 @@ from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import create_react_agent
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import create_engine
 from typing_extensions import TypedDict
 
 
+@st.cache_resource
+def _get_sql_database():
+    engine = create_engine(Config.get_database_url())
+    return SQLDatabase(engine)
+
+
 default_llm = ChatOpenAI(
-    model_name="~anthropic/claude-haiku-latest",
+    model_name="inception/mercury-3",
     **Config.get_openrouter_config(),
     temperature=0,
     max_tokens=8096,
@@ -23,7 +30,7 @@ default_llm = ChatOpenAI(
 )
 
 flash_llm = ChatOpenAI(
-    model_name="~anthropic/claude-haiku-latest",
+    model_name="inception/mercury-3",
     **Config.get_openrouter_config(),
     temperature=0,
     max_tokens=8096,
@@ -55,6 +62,13 @@ class QueryProposal(BaseModel):
     is_accepted_by_human_analyst: bool = Field(
         description="Indique si la proposition a été acceptée par l'analyste humain. Doit être défini à False par défaut",
     )
+
+    @field_validator("questions_responses", mode="before")
+    @classmethod
+    def serialize_question_list(cls, value):
+        if isinstance(value, list) and all(isinstance(item, dict) for item in value):
+            return json.dumps(value, ensure_ascii=False)
+        return value
 
 
 class AnalysisResult(BaseModel):
@@ -194,9 +208,7 @@ def check_schema_formulate_instructions(state: DatabaseQueryState):
     )
     previous_query_proposal = state.get("query_proposal", None)
     if previous_query_proposal:
-        reformulated_request = state.get(
-            state["query_proposal"].user_request_after_feedback
-        )
+        reformulated_request = previous_query_proposal.user_request_after_feedback
     else:
         reformulated_request = state["analysis_result"].response
 
@@ -242,7 +254,7 @@ IMPORTANT : Make sure to follow requested structure and NEVER use special charac
         *   **Ne jamais laisser le champ `user_request_after_feedback` vide.**
         
     """
-    structured_llm = schema_llm.with_structured_output(QueryProposal)
+    structured_llm = schema_llm.with_structured_output(QueryProposal, method="function_calling")
     query_proposal = structured_llm.invoke(system_message)
 
     return {"query_proposal": query_proposal}
@@ -307,8 +319,7 @@ def run_query(state: DatabaseQueryState):
     - Incluez TOUTES les valeurs retournées par la requête
         """
 
-    engine = create_engine(Config.get_database_url())
-    db = SQLDatabase(engine)
+    db = _get_sql_database()
 
     toolkit = SQLDatabaseToolkit(db=db, llm=query_llm)
     tools = toolkit.get_tools()

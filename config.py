@@ -148,8 +148,10 @@ class Config:
     def is_debugging() -> bool:
         """Check if debugging mode is enabled."""
         debug_value = Config.get_env_variable("DEBUGGING")
-        if debug_value:
-            return debug_value ==True
+        if isinstance(debug_value, bool):
+            return debug_value
+        if isinstance(debug_value, str):
+            return debug_value.strip().lower() in {"1", "true", "yes", "on"}
         return Config.DEBUGGING
 
 

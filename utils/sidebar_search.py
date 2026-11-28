@@ -1,81 +1,92 @@
 import streamlit as st
-from langchain.retrievers.contextual_compression import ContextualCompressionRetriever
+from config import Config
 from langchain_community.vectorstores import FAISS
 from langchain_voyageai import VoyageAIEmbeddings, VoyageAIRerank
-from config import Config
-#from langchain_cohere import CohereEmbeddings
-import argparse
 
 
-@st.fragment
-#@st.cache_data(show_spinner = False)
-def query_vector_store(text_input):
-    """Load the vector store for question answering."""
-    # embeddings = CohereEmbeddings(model="embed-multilingual-v3.0")  # Commented out Cohere
-    embeddings = VoyageAIEmbeddings(
+@st.cache_resource
+def _get_voyage_embeddings():
+    return VoyageAIEmbeddings(
         model="voyage-3-large",
-        voyage_api_key=Config.get_voyage_api_key()
+        voyage_api_key=Config.get_voyage_api_key(),
     )
 
-    vector_store = FAISS.load_local(
-        "answerable-questions-index-cohere",
-        embeddings,
+
+@st.cache_resource
+def _get_voyage_reranker(top_k: int):
+    return VoyageAIRerank(
+        model="rerank-2",
+        top_k=top_k,
+        voyage_api_key=Config.get_voyage_api_key(),
+    )
+
+
+@st.cache_resource
+def _load_faiss_store(index_path: str):
+    return FAISS.load_local(
+        index_path,
+        _get_voyage_embeddings(),
         allow_dangerous_deserialization=True,
     )
-    compression_retriever = ContextualCompressionRetriever(
-        base_compressor=VoyageAIRerank(
-            model="rerank-2", 
-            top_k=10,
-            voyage_api_key=Config.get_voyage_api_key()
-        ),
-        base_retriever=vector_store.as_retriever(search_kwargs={"k": 20}),
-    )
-    results = compression_retriever.invoke(text_input)
 
-    return results
 
-@st.fragment
+def _clamp_score(score) -> float:
+    try:
+        return max(0.0, min(1.0, float(score)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def query_vector_store(text_input):
+    """Retrieve and rerank answerable questions for the given query."""
+    vector_store = _load_faiss_store("answerable-questions-index-cohere")
+    docs = vector_store.similarity_search(text_input, k=20)
+    if not docs:
+        return []
+    reranker = _get_voyage_reranker(top_k=10)
+    return list(reranker.compress_documents(docs, text_input))
+
+
 def search_questions_callback():
     """Callback function for search questions text input."""
     text_input = st.session_state.search_questions
     if text_input:
-        results = query_vector_store(text_input)
-        st.session_state.search_questions_results = results
+        st.session_state.search_questions_results = query_vector_store(text_input)
 
-@st.fragment
+
 def select_subject_callback():
     """Callback function for subject dropdown selection."""
     selected_subject = st.session_state.question_selector
     if selected_subject:
-        results = query_vector_store(selected_subject)
-        st.session_state.subject_selection_results = results
+        st.session_state.subject_selection_results = query_vector_store(
+            selected_subject
+        )
 
 
 def ask_example_question(question: str):
     """Set an example question to be processed."""
     st.session_state["_example_question"] = question
 
-#@st.fragment
+
 def search_questions():
     with st.sidebar:
-        # Add example questions the user can select from
-        example_questions = [ 
-        "",
-        "Relations sociales à l'école",
-        "Projets post-secondaires",
-        "Choix études postsecondaires",
-        "Financement études",
-        "Services orientation scolaire",
-        "Importance cours secondaires",
-        "Rendement académique",
-        "Emploi pendant études",
-        "Profil post-secondaire",
-        "Parcours après secondaire",
-        "Situation professionnelle",
-        "Raisons changements d'emploi",
-        "Mobilité géographique",
-        "Retour aux études",
-        "Emploi Péninsule acadienne"
+        example_questions = [
+            "",
+            "Relations sociales à l'école",
+            "Projets post-secondaires",
+            "Choix études postsecondaires",
+            "Financement études",
+            "Services orientation scolaire",
+            "Importance cours secondaires",
+            "Rendement académique",
+            "Emploi pendant études",
+            "Profil post-secondaire",
+            "Parcours après secondaire",
+            "Situation professionnelle",
+            "Raisons changements d'emploi",
+            "Mobilité géographique",
+            "Retour aux études",
+            "Emploi Péninsule acadienne",
         ]
 
         st.subheader("Recherche par sujet")
@@ -86,20 +97,19 @@ def search_questions():
             on_change=select_subject_callback,
         )
 
-        # Display results from subject selection if they exist
         if "subject_selection_results" in st.session_state and selected_question:
             results = st.session_state.subject_selection_results
             if not results:
                 st.info("Aucun résultat trouvé pour ce sujet.")
             else:
                 for i, doc in enumerate(results):
-                    st.progress(doc.metadata.get("relevance_score", 0))
+                    st.progress(_clamp_score(doc.metadata.get("relevance_score", 0)))
                     st.button(
                         doc.page_content,
                         on_click=ask_example_question,
                         args=(doc.page_content,),
-                        use_container_width=True,
-                        key=f"subject_result_{i}"
+                        width="stretch",
+                        key=f"subject_result_{i}",
                     )
 
         st.text_input(
@@ -108,7 +118,6 @@ def search_questions():
             on_change=search_questions_callback,
         )
 
-        # Display results from text search if they exist
         if "search_questions_results" in st.session_state:
             st.subheader("Résultats de recherche")
             results = st.session_state.search_questions_results
@@ -116,49 +125,23 @@ def search_questions():
                 st.info("Aucun résultat trouvé.")
             else:
                 for i, doc in enumerate(results):
-                    st.progress(doc.metadata.get("relevance_score", 0))
+                    st.progress(_clamp_score(doc.metadata.get("relevance_score", 0)))
                     st.button(
                         doc.page_content,
                         on_click=ask_example_question,
                         args=(doc.page_content,),
-                        use_container_width=True,
-                        key=f"search_result_{i}"
+                        width="stretch",
+                        key=f"search_result_{i}",
                     )
 
 
-#@st.fragment
 def search_documents_callback():
     """Callback function for document search text inputs."""
     text_input = st.session_state.search_query
     type_id = st.session_state.type_id
     question_id = st.session_state.question_id
 
-    # Only proceed if at least one field has content
     if text_input or type_id or question_id:
-        # Initialize embeddings
-        embeddings = VoyageAIEmbeddings(
-            model="voyage-3-large",
-            voyage_api_key=Config.get_voyage_api_key()
-        )
-
-        # Load the vector store
-        new_vector_store = FAISS.load_local(
-            "faiss_index_db_questions",
-            embeddings,
-            allow_dangerous_deserialization=True,
-        )
-
-        # Set up the retriever with compression
-        compression_retriever = ContextualCompressionRetriever(
-            base_compressor=VoyageAIRerank(
-                model="rerank-2", 
-                top_k=6,
-                voyage_api_key=Config.get_voyage_api_key()
-            ),
-            base_retriever=new_vector_store.as_retriever(search_kwargs={"k": 8}),
-        )
-
-        # Build filter dictionary based on provided inputs
         filter_dict = {}
         if type_id:
             try:
@@ -174,25 +157,26 @@ def search_documents_callback():
                 st.warning("Question ID must be a number")
                 return
 
-        # Always use a non-empty string for the query to avoid errors
-        # Use " " (space) instead of empty string to ensure it works properly
         query = text_input if text_input else " "
-
-        # Perform search with filters if they exist
+        vector_store = _load_faiss_store("faiss_index_db_questions")
         if filter_dict:
-            results = compression_retriever.invoke(query, filter=filter_dict)
+            docs = vector_store.similarity_search(query, k=8, filter=filter_dict)
         else:
-            results = compression_retriever.invoke(query)
+            docs = vector_store.similarity_search(query, k=8)
 
-        # Store results in session state
+        if docs:
+            reranker = _get_voyage_reranker(top_k=6)
+            results = list(reranker.compress_documents(docs, query))
+        else:
+            results = []
+
         st.session_state.search_documents_results = results
 
-#@st.fragment
+
 def search_documents():
     with st.sidebar:
         st.header("Search DB Questions")
 
-        # Add on_change parameter to each input field
         st.text_input(
             "Search Query (optional)",
             key="search_query",
@@ -209,16 +193,13 @@ def search_documents():
             on_change=search_documents_callback,
         )
 
-        # Display results if they exist in session state
         if "search_documents_results" in st.session_state:
             results = st.session_state.search_documents_results
 
-            # Display results summary in sidebar
             if not results:
                 st.info("No results found.")
             else:
-                for i, doc in enumerate(results):
-                    # Extract the first line of page_content as the question (or use the first 50 chars)
+                for doc in results:
                     question_text = (
                         doc.page_content.split("\n")[0]
                         if "\n" in doc.page_content
@@ -226,15 +207,11 @@ def search_documents():
                     )
 
                     with st.expander(f"{question_text}"):
-                        # Display document content
                         st.markdown("### Content")
                         st.write(doc.page_content)
 
-                        # Display metadata
                         st.markdown("### Metadata")
                         for key, value in doc.metadata.items():
                             st.write(f"**{key}**: {value}")
 
-                        # Show relevance score in a more visual way
-                        relevance = doc.metadata.get("relevance_score", 0)
-                        st.progress(relevance)
+                        st.progress(_clamp_score(doc.metadata.get("relevance_score", 0)))

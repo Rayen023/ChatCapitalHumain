@@ -190,14 +190,12 @@ def add_visualization_buttons_to_message(chat_message_container, message_content
             chat_message_container.button(
                 f"📊 Visualize Code Block {i+1}",
                 on_click=plot_school_data,
-                use_container_width=True,
+                width="stretch",
                 args=(code_content,),
                 key=f"viz_{uuid.uuid4()}",
             )
 
 
-import json
-import re
 from typing import Any, Dict, List, Optional, Union
 
 

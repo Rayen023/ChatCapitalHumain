@@ -1,6 +1,7 @@
 import streamlit as st
+from config import Config
 
-DEBUGGING = st.secrets.get("DEBUGGING", False)
+DEBUGGING = Config.is_debugging()
 
 
 def show_schema_in_sidebar():

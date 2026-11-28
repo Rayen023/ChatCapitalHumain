@@ -9,8 +9,8 @@ APP_TITLE = "Capital Humain"
 APP_ICON_PATH = "images/deer.png"
 
 
-from langchain.callbacks.tracers import LangChainTracer
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.tracers import LangChainTracer
 from langsmith import Client
 
 # Import utilities
@@ -82,7 +82,7 @@ def process_graph_event(event, response_placeholder):
                     on_click=add_button_response,
                     args=("Oui, c'est correct.",),
                     key="yes_button",
-                    use_container_width=True,
+                    width="stretch",
                 )
             with col2:
                 st.button(
@@ -92,7 +92,7 @@ def process_graph_event(event, response_placeholder):
                         "Rechercher des questions similaires qui pourraient également répondre à ma demande.",
                     ),
                     key="search_similar",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
             st.session_state["in_human_feedback_state"] = True
@@ -129,21 +129,29 @@ def add_button_response(button_str):
     # st.rerun()  # Rerun to process the new message
 
 
+@st.cache_resource
+def get_langchain_tracer():
+    api_key = os.getenv("LANGSMITH_API_KEY")
+    if not api_key:
+        return None
+    langsmith_client = Client(
+        api_key=api_key,
+        api_url=os.getenv("LANGSMITH_ENDPOINT"),
+    )
+    return LangChainTracer(client=langsmith_client)
+
+
 # Initialize app
 init_session_state()
 
-# Display logo (assuming st.logo is custom component or use st.image instead)
+# Display logo
 st.logo(
     APP_ICON_PATH,
     icon_image=APP_ICON_PATH,
     size="large",
 )
 
-langsmith_client = Client(
-    api_key=os.getenv("LANGSMITH_API_KEY"),
-    api_url=os.getenv("LANGSMITH_ENDPOINT"),
-)
-langchain_tracer = LangChainTracer(client=langsmith_client)
+langchain_tracer = get_langchain_tracer()
 
 display_chat_history()
 
@@ -162,7 +170,8 @@ if st.session_state["messages"] and isinstance(
     response_placeholder = st.empty()
     streamlit_callback = get_streamlit_cb(st.empty())
 
-    config = {
+    thread_config = {"configurable": {"thread_id": st.session_state["thread_id"]}}
+    debug_config = {
         "callbacks": [streamlit_callback],
         "configurable": {"thread_id": st.session_state["thread_id"]},
     }
@@ -177,21 +186,21 @@ if st.session_state["messages"] and isinstance(
                 with st.spinner("Réflexion en cours...", show_time=True):
                     for event in graph.stream(
                         input_data,
-                        config=config.pop("configurable"),
+                        config=thread_config,
                         stream_mode="updates",
                     ):
                         process_graph_event(event, response_placeholder)
-            except Exception as e:
+            except Exception:
                 st.error(
                     "Une erreur temporaire s'est produite. Veuillez rafraîchir la page ou commencer un nouveau chat. Si l'erreur persiste, n'hésitez pas à nous contacter."
                 )
         else:
-            for event in graph.stream(input_data, config=config, stream_mode="updates"):
+            for event in graph.stream(input_data, config=debug_config, stream_mode="updates"):
                 process_graph_event(event, response_placeholder)
 
     elif user_message:
         graph.update_state(
-            config,
+            thread_config,
             {"human_analyst_feedback": user_message},
             as_node="human_feedback",
         )
@@ -199,15 +208,15 @@ if st.session_state["messages"] and isinstance(
             try:
                 with st.spinner("Traitement en cours...", show_time=True):
                     for event in graph.stream(
-                        None, config=config.pop("configurable"), stream_mode="updates"
+                        None, config=thread_config, stream_mode="updates"
                     ):
                         process_graph_event(event, response_placeholder)
-            except Exception as e:
+            except Exception:
                 st.error(
                     "Une erreur temporaire s'est produite. Veuillez rafraîchir la page ou commencer un nouveau chat. Si l'erreur persiste, n'hésitez pas à nous contacter."
                 )
         else:
-            for event in graph.stream(None, config=config, stream_mode="updates"):
+            for event in graph.stream(None, config=debug_config, stream_mode="updates"):
                 process_graph_event(event, response_placeholder)
     if not DEBUGGING and st.user.get("email"):
         save_chat_logs("messages")

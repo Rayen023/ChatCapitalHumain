@@ -36,6 +36,8 @@ async def load_user_conversations_async(email):
     Retrieve all conversation logs for the given user asynchronously.
     Returns a list of conversation documents sorted by timestamp descending.
     """
+    if collection is None:
+        return []
     try:
         cursor = collection.find({"email": email})
         convs = await cursor.to_list(length=None)
@@ -64,6 +66,8 @@ async def load_conversation_async(thread_id):
     """
     Load a specific conversation by thread_id asynchronously.
     """
+    if collection is None:
+        return None
     try:
         conv = await collection.find_one({"_id": thread_id})
         return conv
@@ -89,12 +93,12 @@ def load_conversation(thread_id):
 def enable_login(messages_key="messages"):
     """Configure sidebar elements including new chat and conversation loading."""
     with st.sidebar:
-        if st.user.get("is_logged_in", True):
-            if st.button("Log out", use_container_width=True):
+        if st.user.get("is_logged_in", False):
+            if st.button("Log out", width="stretch"):
                 st.logout()
             user_email = st.user.get("email")
         else:
-            if st.button("Log in with Google", use_container_width=True):
+            if st.button("Log in with Google", width="stretch"):
                 st.login()
             user_email = None
 
@@ -103,7 +107,6 @@ def enable_login(messages_key="messages"):
             st.write(f"Bonjour, {user_email}")
             convs = load_user_conversations(user_email)
             if convs:
-                # Create a mapping of display labels to thread_id values
                 conv_options = {
                     f"{conv.get('timestamp', 'Unknown')}": conv.get("_id")
                     for conv in convs
@@ -111,12 +114,14 @@ def enable_login(messages_key="messages"):
                 selected_conv_display = st.selectbox(
                     "Load Conversation", list(conv_options.keys())
                 )
-                if st.button("Load Selected Conversation", use_container_width=True):
+                if st.button("Load Selected Conversation", width="stretch"):
                     selected_thread_id = conv_options[selected_conv_display]
                     conv_data = load_conversation(selected_thread_id)
                     if conv_data and "messages" in conv_data:
                         st.session_state[messages_key] = [
-                            dict_to_message(m) for m in conv_data["messages"]
+                            m
+                            for m in (dict_to_message(x) for x in conv_data["messages"])
+                            if m is not None
                         ]
                         st.session_state["thread_id"] = selected_thread_id
-                        st.rerun()  # Rerun the app to update the chat display
+                        st.rerun()
