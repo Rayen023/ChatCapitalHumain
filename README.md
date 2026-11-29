@@ -50,6 +50,8 @@ The system implements two distinct agent architectures:
 
 ## Technical Stack
 
+Set the `CHAT_MAX_OUTPUT_TOKENS` environment variable to limit output per model call in both chat modes, including the multi-agent flash model. Use a positive integer. The default is `8096`.
+
 - **Frontend**: Streamlit
 - **Database**: PostgreSQL
 - **LLM Integration**: LangChain, LangGraph

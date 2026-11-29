@@ -162,6 +162,13 @@ class Config:
         return Config.get_env_variable(Config.FLASH_MODEL) or Config.get_default_model()
 
     @staticmethod
+    def get_chat_max_output_tokens() -> int:
+        limit = int(os.environ.get("CHAT_MAX_OUTPUT_TOKENS", "").strip() or "8096")
+        if limit < 1:
+            raise ValueError("CHAT_MAX_OUTPUT_TOKENS must be a positive integer.")
+        return limit
+
+    @staticmethod
     def get_available_models() -> list[str]:
         """Get available model options for the single-agent selector."""
         raw = Config.get_env_variable(Config.AVAILABLE_MODELS)

@@ -44,7 +44,7 @@ def get_llm(model_name: str):
         **Config.get_openrouter_config(),
         model_name=model_name,
         temperature=0,
-        max_tokens=8096,
+        max_tokens=Config.get_chat_max_output_tokens(),
         timeout=None,
         max_retries=2,
         streaming=True,

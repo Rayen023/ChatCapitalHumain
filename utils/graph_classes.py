@@ -21,11 +21,12 @@ def _get_sql_database():
     return SQLDatabase(engine)
 
 
+chat_max_output_tokens = Config.get_chat_max_output_tokens()
 default_llm = ChatOpenAI(
     model_name=Config.get_default_model(),
     **Config.get_openrouter_config(),
     temperature=0,
-    max_tokens=8096,
+    max_tokens=chat_max_output_tokens,
     streaming=True,
 )
 
@@ -33,7 +34,7 @@ flash_llm = ChatOpenAI(
     model_name=Config.get_flash_model(),
     **Config.get_openrouter_config(),
     temperature=0,
-    max_tokens=8096,
+    max_tokens=chat_max_output_tokens,
     streaming=True,
 )
 analysis_llm = default_llm
