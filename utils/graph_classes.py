@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import create_engine
 from typing_extensions import TypedDict
 
+from utils.charts import CHART_INSTRUCTIONS
+
 
 @st.cache_resource(show_spinner=False)
 def _get_sql_database():
@@ -359,44 +361,10 @@ def finalize_query(state: DatabaseQueryState):
     - Demande utilisateur : {reformulated_request}     
     - Résultats de requête : {query_results}      
 
-    TÂCHE :     
-    Formatez une réponse complète à partir des résultats fournis par l'agent précédent, en incluant :     
-    1. Une réponse textuelle claire qui intègre TOUTES les données et informations des résultats     
-    2. Un script Python pour visualiser ces données avec streamlit UNIQUEMENT lorsque c'est pertinent et approprié
+    Formatez une réponse claire qui inclut TOUTES les données et informations des
+    résultats fournis, sans sélection partielle, dans le texte explicatif.
 
-    EXIGENCES :     
-    - Présentation des données : Incluez TOUTES les données des résultats, sans sélection partielle, dans votre texte explicatif     
-    - Visualisation :
-    • Créez des visualisations UNIQUEMENT lorsque:
-        - Les données sont numériques ou catégoriques et se prêtent à une représentation graphique
-        - Il y a plusieurs points de données à comparer (plus d'une valeur)
-        - Un graphique apporterait une réelle valeur ajoutée à la compréhension des résultats
-    • Ne créez PAS de visualisations pour:
-        - Des réponses textuelles simples
-        - Des résultats uniques ou des données non structurées
-        - Des cas où le texte explicatif suffit à comprendre clairement les résultats
-    • Adaptez le type de visualisation au type de données (histogrammes, barres, lignes, etc.)
-    • Soyez dynamique et utilisez votre jugement pour déterminer si une visualisation est pertinente
-
-    • Lorsqu'une visualisation est pertinente:
-        • Utilisez EXCLUSIVEMENT des composants Streamlit pour l'affichage
-        • Pour les données tabulaires, utilisez OBLIGATOIREMENT st.dataframe() ou st.table()
-        • Pour les graphiques, utilisez OBLIGATOIREMENT st.plotly_chart() avec Plotly (plotly.express ou plotly.graph_objects) et un paramètre key unique (ex: key='chart1')
-        • Pour le texte et les métriques, utilisez st.write(), st.metric(), st.columns(), etc.
-        • N'utilisez JAMAIS matplotlib ou seaborn ou plt.show() ou fig.show() ou autres bibliothèques graphiques. Utilisez UNIQUEMENT les composants Streamlit pour tous les affichages
-        • N'utilisez JAMAIS print() - utilisez uniquement les composants Streamlit pour l'affichage
-        • Tous les outputs doivent être rendus via les composants Streamlit (st.*)
-
-    FORMAT DE RÉPONSE :     
-    1. Texte explicatif complet répondant à la demande utilisateur avec tous les résultats     
-    2. Bloc de code Python complet entre ```python et ``` contenant le code de visualisation UNIQUEMENT si pertinent
-    
-    IMPORTANT - CONTRAINTES DE CODE :
-    • Le code Python doit utiliser UNIQUEMENT les composants Streamlit pour tous les affichages
-    • Remplacez TOUS les print() par st.write() ou st.text()
-    • Utilisez st.plotly_chart() pour tous les graphiques (pas plt.show() ou fig.show())
-    • Utilisez st.dataframe() ou st.table() pour toutes les données tabulaires
-    • Assurez-vous que le code est directement exécutable dans un environnement Streamlit
+    {CHART_INSTRUCTIONS}
     """
 
     final_result = get_llm().invoke(finalize_query_template)

@@ -5,14 +5,15 @@ import streamlit as st
 from config import Config
 from langchain_community.agent_toolkits.sql.toolkit import SQLDatabaseToolkit
 from langchain_community.utilities.sql_database import SQLDatabase
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 from sqlalchemy import create_engine
 
+from utils.charts import CHART_INSTRUCTIONS, display_assistant_message, split_chart_blocks
 from utils.database import save_chat_logs
-from utils.utils import execute_code_inline, find_code_blocks, logger, remove_code_blocks
+from utils.utils import logger
 
 APP_ICON_PATH = "images/deer.png"
 USER_AVATAR_PATH = "images/avataruser.png"
@@ -78,36 +79,13 @@ def get_agent(model_name: str):
     
     Si la reponse la plus frequente pour une question est "Non répondu", continuer la recherche à l'option suivante et informer l'utilisateur.
     
-    **Visualisation de Données:**
-    
-    Pour créer des visualisations afin de représenter vos résultats et les afficher à l'utilisateur, générez du code Python utilisant **Streamlit** (st), **Plotly Express** (px), ou **Plotly Graph Objects** (go) pour créer des visualisations interactives.
-    
-    *   Utilisez `st.plotly_chart()` pour afficher les graphiques Plotly dans l'interface.
-    *   Les bibliothèques disponibles sont : `streamlit` (st), `pandas` (pd), `numpy` (np), `plotly.express` (px), et `plotly.graph_objects` (go).
-    *   Encapsulez le code de visualisation dans un bloc de code Python (```python ... ```).
-    *   Le code sera automatiquement exécuté et la visualisation affichée directement dans l'interface.
-    *   Assurez-vous que le code est complet et exécutable tel quel, sans dépendances externes supplémentaires.
-
-    **Exemple de réponse avec visualisation :** 
-    
-    "Voici les résultats de votre requête : [explication des résultats]
-    
-    ```python
-    import streamlit as st
-    import plotly.express as px
-    import pandas as pd
-    
-    # Votre code de visualisation ici
-    fig = px.bar(...)
-    st.plotly_chart(fig)
-    ```"
-    IMPORTANT : Génère toujours des plots !!!
+    {CHART_INSTRUCTIONS}
     """
 
     # Create a chat template with system message, history, and user input
     prompt = ChatPromptTemplate.from_messages(
         [
-            ("system", system_message_content),
+            SystemMessage(content=system_message_content),
             MessagesPlaceholder(
                 variable_name="messages"
             ),  # Use the state messages directly
@@ -116,24 +94,6 @@ def get_agent(model_name: str):
 
     toolkit = SQLDatabaseToolkit(db=get_sql_database(), llm=llm)
     return create_react_agent(llm, tools=toolkit.get_tools()[:1], prompt=prompt)
-
-
-def display_assistant_message(container, content):
-    code_matches = find_code_blocks(content)
-    if not code_matches:
-        container.write(content)
-        return
-
-    clean_content = remove_code_blocks(content)
-    if clean_content:
-        container.write(clean_content)
-
-    for match in code_matches:
-        code_content = match.group(1)
-        with container:
-            execute_code_inline(code_content)
-            with st.expander("📝 View Code", expanded=False):
-                st.code(code_content, language="python")
 
 
 def invoke_agent():
@@ -172,7 +132,10 @@ def invoke_agent():
                         accumulated_content += chunk.text
                         now = monotonic()
                         if now >= next_update:
-                            preview.write(accumulated_content)
+                            prose, _ = split_chart_blocks(
+                                accumulated_content, include_charts=False
+                            )
+                            preview.markdown(prose)
                             next_update = now + 0.075
 
             last_message = messages[-1] if messages else None
@@ -187,7 +150,9 @@ def invoke_agent():
     st.session_state["single_agent_context"] = messages
     history.append(AIMessage(content=last_message.text, id=last_message.id))
     preview.empty()
-    display_assistant_message(assistant, last_message.text)
+    display_assistant_message(
+        assistant, last_message.text, key=f"single-{len(history) - 1}", inline=True
+    )
     if not DEBUGGING and st.user.get("email"):
         save_chat_logs("single_messages")
 
@@ -227,10 +192,12 @@ st.sidebar.selectbox(
 
 @st.fragment
 def display_message_history():
-    for message in st.session_state["single_messages"]:
+    for index, message in enumerate(st.session_state["single_messages"]):
         if isinstance(message, AIMessage):
             container = st.chat_message("assistant", avatar=APP_ICON_PATH)
-            display_assistant_message(container, message.content)
+            display_assistant_message(
+                container, message.content, key=f"single-{index}", inline=True
+            )
         elif isinstance(message, HumanMessage):
             st.chat_message("user", avatar=USER_AVATAR_PATH).write(message.content)
 

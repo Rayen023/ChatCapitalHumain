@@ -37,8 +37,9 @@ The system implements two distinct agent architectures:
 
 ### Data Visualization
 
-- Automated visualization of query results using Plotly in the Multi-Agent Architecture
-- Interactive charts and graphs representing temporal trends and comparisons
+- Both chat modes render interactive Plotly charts from validated data. Choose horizontal, grouped, or stacked bars for comparisons, lines for annual trends, donuts for complete distributions, heatmaps for comparisons across groups, and scatter plots for paired aggregate values.
+- Percentage charts can show the numerator and denominator on hover. Missing observations appear as gaps or empty cells.
+- Single-Agent chat displays charts inline. Multi-Agent chat opens charts on demand.
 
 ### Key Features
 

@@ -11,10 +11,11 @@ APP_ICON_PATH = "images/deer.png"
 from langchain_core.messages import AIMessage, HumanMessage
 
 # Import utilities
+from utils.charts import display_assistant_message
 from utils.database import save_chat_logs
 from utils.graph_classes import graph
 from utils.st_callable_util import get_streamlit_cb
-from utils.utils import add_visualization_buttons_to_message, format_response, logger
+from utils.utils import format_response, logger
 
 # Application constants
 USER_AVATAR_PATH = "images/avataruser.png"
@@ -29,12 +30,17 @@ def load_schema_template():
         return file.read()
 
 
+def display_multi_assistant(content, index):
+    container = st.chat_message("assistant", avatar=APP_ICON_PATH)
+    display_assistant_message(container, content, key=f"multi-{index}", inline=False)
+
+
 def display_chat_history():
     """Display the chat history."""
 
-    for message in st.session_state["messages"]:
+    for index, message in enumerate(st.session_state["messages"]):
         if isinstance(message, AIMessage):
-            add_visualization_buttons_to_message(st.empty(), message.content)
+            display_multi_assistant(message.content, index)
         elif isinstance(message, HumanMessage):
             st.chat_message("user", avatar=USER_AVATAR_PATH).write(message.content)
     total_words = sum(
@@ -46,22 +52,23 @@ def display_chat_history():
         )
 
 
-def process_graph_event(event, response_placeholder):
+def process_graph_event(event):
     """Process events from the graph stream and update UI accordingly."""
+    history = st.session_state["messages"]
     if event.get("analyze_request"):
         analysis_result = event["analyze_request"]["analysis_result"]
         if not analysis_result.is_db_related_and_answerable:
             response = analysis_result.response
-            st.session_state["messages"].append(AIMessage(content=response))
-            add_visualization_buttons_to_message(response_placeholder, response)
+            history.append(AIMessage(content=response))
+            display_multi_assistant(response, len(history) - 1)
 
     elif event.get("check_schema_formulate_instructions"):
         query_proposal = event["check_schema_formulate_instructions"]["query_proposal"]
         if not query_proposal.is_accepted_by_human_analyst:
 
             response = format_response(query_proposal)
-            st.session_state["messages"].append(AIMessage(content=response))
-            add_visualization_buttons_to_message(response_placeholder, response)
+            history.append(AIMessage(content=response))
+            display_multi_assistant(response, len(history) - 1)
 
             st.session_state["in_human_feedback_state"] = True
 
@@ -69,9 +76,9 @@ def process_graph_event(event, response_placeholder):
         final_answer = event["finalize_query"]["final_answer"]
         if not final_answer.strip():
             raise ValueError("Multi-agent workflow produced no response")
-        st.session_state["messages"].append(AIMessage(content=final_answer))
+        history.append(AIMessage(content=final_answer))
         st.session_state["in_human_feedback_state"] = False
-        add_visualization_buttons_to_message(response_placeholder, final_answer)
+        display_multi_assistant(final_answer, len(history) - 1)
 
 
 def display_feedback_buttons():
@@ -108,7 +115,6 @@ def retry_last_question():
 def run_turn(message, resume=False):
     history = st.session_state["messages"]
     config = {"configurable": {"thread_id": st.session_state["thread_id"]}}
-    response_placeholder = st.empty()
     if DEBUGGING:
         config["callbacks"] = [get_streamlit_cb(st.empty())]
 
@@ -138,7 +144,7 @@ def run_turn(message, resume=False):
                         "analysis_result": None,
                     }
             for event in graph.stream(input_data, config=config, stream_mode="updates"):
-                process_graph_event(event, response_placeholder)
+                process_graph_event(event)
             if history[-1] is message:
                 raise ValueError("Multi-agent workflow did not respond to the latest message")
     except Exception as error:
