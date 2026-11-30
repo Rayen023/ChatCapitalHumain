@@ -27,6 +27,8 @@ def queue_chat_save(thread_id, payload):
         try:
             if previous_save is not None:
                 await previous_save
+            if collection is None:
+                return
             await collection.update_one(
                 {"_id": thread_id},
                 {"$set": payload},

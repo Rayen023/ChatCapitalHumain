@@ -2,22 +2,21 @@ import os
 import uuid
 
 import streamlit as st
-from config import Config
-
-APP_TITLE = "Capital Humain"
-APP_ICON_PATH = "images/deer.png"
-
-
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
+
+from config import Config
 
 # Import utilities
 from utils.charts import display_assistant_message
 from utils.database import save_chat_logs
-from utils.graph_classes import graph
+from utils.graph_classes import DatabaseQueryState, graph
 from utils.st_callable_util import get_streamlit_cb
 from utils.utils import format_response, logger
 
 # Application constants
+APP_TITLE = "Capital Humain"
+APP_ICON_PATH = "images/deer.png"
 USER_AVATAR_PATH = "images/avataruser.png"
 WELCOME_MESSAGE = "Comment puis-je vous aider ? | How can I help you ?"
 SCHEMA_TEMPLATE_PATH = os.path.join("utils", "schema_template.txt")
@@ -114,14 +113,14 @@ def retry_last_question():
 
 def run_turn(message, resume=False):
     history = st.session_state["messages"]
-    config = {"configurable": {"thread_id": st.session_state["thread_id"]}}
+    config: RunnableConfig = {"configurable": {"thread_id": st.session_state["thread_id"]}}
     if DEBUGGING:
         config["callbacks"] = [get_streamlit_cb(st.empty())]
 
     try:
         with st.spinner("Réflexion en cours...", show_time=True):
             schema_template = load_schema_template()
-            input_data = None
+            input_data: DatabaseQueryState | None = None
             if not resume:
                 if st.session_state.get("in_human_feedback_state"):
                     graph.update_state(

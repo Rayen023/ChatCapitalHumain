@@ -1,8 +1,8 @@
 import os
 from time import monotonic
+from typing import Any, cast
 
 import streamlit as st
-from config import Config
 from langchain_community.agent_toolkits.sql.toolkit import SQLDatabaseToolkit
 from langchain_community.utilities.sql_database import SQLDatabase
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -11,7 +11,12 @@ from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 from sqlalchemy import create_engine
 
-from utils.charts import CHART_INSTRUCTIONS, display_assistant_message, split_chart_blocks
+from config import Config
+from utils.charts import (
+    CHART_INSTRUCTIONS,
+    display_assistant_message,
+    split_chart_blocks,
+)
 from utils.database import save_chat_logs
 from utils.utils import logger
 
@@ -107,10 +112,10 @@ def invoke_agent():
     try:
         with st.spinner("Réflexion en cours...", show_time=True):
             agent = get_agent(st.session_state.sa_selected_model)
-            for mode, event in agent.stream(
+            for mode, event in cast(Any, agent.stream(
                 {"messages": [*context, history[-1]]},
                 stream_mode=["messages", "values"],
-            ):
+            )):
                 if mode == "values":
                     messages = event["messages"]
                     continue
@@ -196,7 +201,7 @@ def display_message_history():
         if isinstance(message, AIMessage):
             container = st.chat_message("assistant", avatar=APP_ICON_PATH)
             display_assistant_message(
-                container, message.content, key=f"single-{index}", inline=True
+                container, message.text, key=f"single-{index}", inline=True
             )
         elif isinstance(message, HumanMessage):
             st.chat_message("user", avatar=USER_AVATAR_PATH).write(message.content)

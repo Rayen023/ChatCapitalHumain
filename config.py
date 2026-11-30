@@ -4,6 +4,7 @@ Handles environment variables and secrets loading.
 """
 import os
 from typing import Optional
+
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -212,7 +213,7 @@ class Config:
         return [default_model]
     
     @staticmethod
-    def get_database_url() -> Optional[str]:
+    def get_database_url() -> str:
         """Get database URL."""
         # return Config.get_env_variable(Config.DB_URL)
         return "sqlite:///local_database.db"

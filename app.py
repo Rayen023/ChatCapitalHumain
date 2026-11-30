@@ -1,8 +1,8 @@
-import asyncio
 import uuid
 from functools import wraps
 
 import streamlit as st
+
 from config import Config
 
 APP_TITLE = "Capital Humain"
@@ -19,7 +19,6 @@ from langchain_core.messages import AIMessage, HumanMessage
 from utils.schema import show_questions_in_sidebar, show_schema_in_sidebar
 from utils.sidebar import enable_login
 from utils.sidebar_search import search_documents, search_questions
-
 
 # Constants (kept outside of functions for cleaner code)
 WELCOME_MESSAGE = "Comment puis-je vous aider ? | How can I help you ?"

@@ -1,5 +1,6 @@
 import json
 import unittest
+from typing import Any
 from unittest.mock import Mock, patch
 
 from pydantic import ValidationError
@@ -14,7 +15,7 @@ from utils.charts import (
 )
 
 
-def chart_data():
+def chart_data() -> dict:
     return {
         "type": "bar",
         "title": "Réponses par école",
@@ -171,7 +172,7 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(figure.layout.yaxis.title.text, "École")
 
     def test_rejects_incomplete_donuts_and_inconsistent_percentages(self):
-        data = chart_data() | {"value_format": "percent"}
+        data: dict[str, Any] = chart_data() | {"value_format": "percent"}
         for invalid in (
             data | {"type": "donut"},
             data | {"type": "heatmap", "series": [

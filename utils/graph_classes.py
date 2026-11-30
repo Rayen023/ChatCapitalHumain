@@ -1,8 +1,7 @@
 import json
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 import streamlit as st
-from config import Config
 from langchain_community.agent_toolkits.sql.toolkit import SQLDatabaseToolkit
 from langchain_community.utilities.sql_database import SQLDatabase
 from langchain_core.exceptions import OutputParserException
@@ -16,6 +15,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import create_engine
 from typing_extensions import TypedDict
 
+from config import Config
 from utils.charts import CHART_INSTRUCTIONS
 
 
@@ -211,6 +211,8 @@ def route_after_analysis(state: DatabaseQueryState):
 
     analysis_result = state["analysis_result"]
 
+    if analysis_result is None:
+        raise ValueError("Analysis result is missing")
     if analysis_result.is_db_related_and_answerable:
         return "check_schema_formulate_instructions"
     else:
@@ -227,7 +229,10 @@ def check_schema_formulate_instructions(state: DatabaseQueryState):
     if previous_query_proposal:
         reformulated_request = previous_query_proposal.user_request_after_feedback
     else:
-        reformulated_request = state["analysis_result"].response
+        analysis_result = state["analysis_result"]
+        if analysis_result is None:
+            raise ValueError("Analysis result is missing")
+        reformulated_request = analysis_result.response
 
     disclaimer = 'IMPORTANT : Your output MUST ALWAYS be in the JSON format {"user_request_after_feedback": "str without special chars", "questions_responses": "List of Dicts", "explanation": "str without special chars" , "is_accepted_by_human_analyst": true/false}. Avoid using SPECIAL CHARACTERS in your response. In order to avoid errors of type "ValueError: control character (\u0000-\u001f) found while parsing a string at line 4 column 0" make sure to follow the requested structure and NEVER use special charachters.'
     system_message = f"""
@@ -283,7 +288,9 @@ def route_after_feedback(state: DatabaseQueryState):
     query_proposal = state["query_proposal"]
 
     # Return updated state
-    if query_proposal.is_accepted_by_human_analyst == True:
+    if query_proposal is None:
+        raise ValueError("Query proposal is missing")
+    if query_proposal.is_accepted_by_human_analyst:
         return "run_query"
     return "human_feedback"
 
@@ -296,7 +303,10 @@ def human_feedback(state: DatabaseQueryState):
 
 def run_query(state: DatabaseQueryState):
     """Run the query"""
-    query_proposal = state["query_proposal"].model_copy()
+    query_proposal = state["query_proposal"]
+    if query_proposal is None:
+        raise ValueError("Query proposal is missing")
+    query_proposal = query_proposal.model_copy()
     reformulated_request = query_proposal.user_request_after_feedback
     questions_responses = query_proposal.questions_responses
     explanation = query_proposal.explanation
@@ -351,7 +361,10 @@ def get_query_agent():
 
 def finalize_query(state: DatabaseQueryState):
 
-    reformulated_request = state["query_proposal"].user_request_after_feedback
+    query_proposal = state["query_proposal"]
+    if query_proposal is None:
+        raise ValueError("Query proposal is missing")
+    reformulated_request = query_proposal.user_request_after_feedback
     query_results = state["query_results"]
 
     finalize_query_template = f"""     

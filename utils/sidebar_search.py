@@ -1,17 +1,25 @@
 import streamlit as st
-from config import Config
 from langchain_community.vectorstores import FAISS
+from pydantic import SecretStr
 
+from config import Config
 from local_search import LocalFirstVectorStore
 from utils.utils import logger
 from voyage_search import SearchEmbeddings, SearchReranker
+
+
+def _voyage_key():
+    key = Config.get_voyage_api_key()
+    if key is None:
+        raise ValueError("VOYAGE_API_KEY is required")
+    return SecretStr(key)
 
 
 @st.cache_resource
 def _get_voyage_embeddings():
     return SearchEmbeddings(
         model="voyage-3-large",
-        voyage_api_key=Config.get_voyage_api_key(),
+        api_key=_voyage_key(),
     )
 
 
@@ -19,7 +27,7 @@ def _get_voyage_embeddings():
 def _get_voyage_reranker(top_k: int):
     return SearchReranker(
         top_k=top_k,
-        voyage_api_key=Config.get_voyage_api_key(),
+        api_key=_voyage_key(),
     )
 
 

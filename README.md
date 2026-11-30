@@ -61,3 +61,14 @@ The system implements two distinct agent architectures:
 - **Vector Search**: FAISS
 - **Visualization**: Plotly
 - **Authentication**: Streamlit authentication for user management
+
+## Development checks
+
+Install the development dependencies and run the lint and type checks from the project directory:
+
+```sh
+uv sync
+uv run ruff check .
+uv run pyright
+```
+

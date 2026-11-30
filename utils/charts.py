@@ -232,7 +232,7 @@ def counts_on_hover(series: ChartSeries) -> list[str]:
 def render_chart(container, chart: ChartSpec, key: str):
     import plotly.graph_objects as go
 
-    layout = dict(template="none", title=escape(chart.title))
+    layout: dict = dict(template="none", title=escape(chart.title))
     suffix = "%" if chart.value_format == "percent" else ""
     first_series = chart.series[0]
     category_axis = dict(
@@ -291,7 +291,7 @@ def render_chart(container, chart: ChartSpec, key: str):
         traces = []
         for series in chart.series:
             hover_counts = "%{customdata}" if series.counts is not None else ""
-            trace = dict(
+            trace: dict = dict(
                 name=escape(series.name),
                 customdata=counts_on_hover(series) if hover_counts else None,
                 hovertemplate=(
