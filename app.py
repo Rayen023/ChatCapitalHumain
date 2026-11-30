@@ -47,9 +47,13 @@ def reset_chat_history():
     st.session_state["messages"] = [AIMessage(content=WELCOME_MESSAGE)]
     st.session_state["thread_id"] = str(uuid.uuid4())
 
-    for key in ["in_human_feedback_state", "schema_template"]:
-        if key in st.session_state:
-            del st.session_state[key]
+    for key in (
+        "in_human_feedback_state",
+        "multi_response_failure",
+        "single_agent_context",
+        "single_response_failed",
+    ):
+        st.session_state.pop(key, None)
 
 
 def toggle_debug_panel():
@@ -74,6 +78,7 @@ def process_example_question(is_single_agent: bool):
 
         if is_single_agent:
             st.session_state["single_messages"].append(HumanMessage(content=example_q))
+            st.session_state.pop("single_response_failed", None)
         else:
             st.session_state["messages"].append(HumanMessage(content=example_q))
 

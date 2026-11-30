@@ -20,6 +20,7 @@ class Config:
 
     # Model Configuration
     DEFAULT_MODEL = "DEFAULT_MODEL"
+    FALLBACK_MODEL = "FALLBACK_MODEL"
     FLASH_MODEL = "FLASH_MODEL"
     AVAILABLE_MODELS = "AVAILABLE_MODELS"
     FALLBACK_DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017"
@@ -116,7 +117,12 @@ class Config:
         secrets_content += f'LANGSMITH_PROJECT = "{Config.LANGSMITH_PROJECT}"\n'
         
         secrets_content += "\n# Models\n"
-        for var in (Config.DEFAULT_MODEL, Config.FLASH_MODEL, Config.AVAILABLE_MODELS):
+        for var in (
+            Config.DEFAULT_MODEL,
+            Config.FALLBACK_MODEL,
+            Config.FLASH_MODEL,
+            Config.AVAILABLE_MODELS,
+        ):
             value = Config.get_env_variable(var)
             if value:
                 secrets_content += f'{var} = "{value}"\n'
@@ -157,13 +163,36 @@ class Config:
         return Config.get_env_variable(Config.DEFAULT_MODEL) or Config.FALLBACK_DEFAULT_MODEL
 
     @staticmethod
+    def get_fallback_model() -> Optional[str]:
+        return Config.get_env_variable(Config.FALLBACK_MODEL)
+
+    @staticmethod
+    def get_chat_model_config(
+        model_name: Optional[str] = None, *, route_fallback: bool = True
+    ) -> dict:
+        main_model = model_name or Config.get_default_model()
+        fallback_model = Config.get_fallback_model() if route_fallback else None
+        return {
+            **Config.get_openrouter_config(),
+            "model_name": main_model,
+            "extra_body": (
+                {"models": [main_model, fallback_model]}
+                if fallback_model and fallback_model != main_model
+                else None
+            ),
+            "max_tokens": Config.get_chat_max_output_tokens(),
+            "timeout": float(os.environ.get("OPENROUTER_TIMEOUT_SECONDS", "45")),
+            "max_retries": int(os.environ.get("OPENROUTER_MAX_RETRIES", "1")),
+        }
+
+    @staticmethod
     def get_flash_model() -> str:
         """Get flash LLM model name."""
         return Config.get_env_variable(Config.FLASH_MODEL) or Config.get_default_model()
 
     @staticmethod
     def get_chat_max_output_tokens() -> int:
-        limit = int(os.environ.get("CHAT_MAX_OUTPUT_TOKENS", "").strip() or "8096")
+        limit = int(os.environ.get("CHAT_MAX_OUTPUT_TOKENS", "").strip() or "32768")
         if limit < 1:
             raise ValueError("CHAT_MAX_OUTPUT_TOKENS must be a positive integer.")
         return limit
@@ -171,6 +200,7 @@ class Config:
     @staticmethod
     def get_available_models() -> list[str]:
         """Get available model options for the single-agent selector."""
+        default_model = Config.get_default_model()
         raw = Config.get_env_variable(Config.AVAILABLE_MODELS)
         if raw:
             if isinstance(raw, (list, tuple)):
@@ -178,8 +208,8 @@ class Config:
             else:
                 models = [m.strip() for m in str(raw).split(",") if m.strip()]
             if models:
-                return models
-        return [Config.get_default_model()]
+                return list(dict.fromkeys([default_model, *models]))
+        return [default_model]
     
     @staticmethod
     def get_database_url() -> Optional[str]:

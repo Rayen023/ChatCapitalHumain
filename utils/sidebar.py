@@ -39,12 +39,10 @@ async def load_user_conversations_async(email):
     if collection is None:
         return []
     try:
-        cursor = collection.find({"email": email})
-        convs = await cursor.to_list(length=None)
-        convs.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
-        return convs
+        cursor = collection.find({"email": email}, {"timestamp": 1})
+        return await cursor.sort("timestamp", -1).to_list(length=None)
     except Exception as e:
-        logger.error("Error loading conversations: %s", str(e))
+        logger.error("History lookup failed (%s)", type(e).__name__)
         return []
 
 
@@ -58,7 +56,7 @@ def load_user_conversations(email):
         )
         return future.result(timeout=5)
     except Exception as e:
-        logger.error("Error running asyncio for load_user_conversations: %s", str(e))
+        logger.error("History lookup failed (%s)", type(e).__name__)
         return []
 
 
@@ -72,7 +70,7 @@ async def load_conversation_async(thread_id):
         conv = await collection.find_one({"_id": thread_id})
         return conv
     except Exception as e:
-        logger.error("Error loading conversation %s: %s", thread_id, str(e))
+        logger.error("Conversation lookup failed (%s)", type(e).__name__)
         return None
 
 
@@ -86,7 +84,7 @@ def load_conversation(thread_id):
         )
         return future.result(timeout=5)
     except Exception as e:
-        logger.error("Error running asyncio for load_conversation: %s", str(e))
+        logger.error("Conversation lookup failed (%s)", type(e).__name__)
         return None
 
 
@@ -105,23 +103,39 @@ def enable_login(messages_key="messages"):
         # If user is logged in, load saved conversations
         if user_email:
             st.write(f"Bonjour, {user_email}")
-            convs = load_user_conversations(user_email)
-            if convs:
-                conv_options = {
-                    f"{conv.get('timestamp', 'Unknown')}": conv.get("_id")
-                    for conv in convs
-                }
-                selected_conv_display = st.selectbox(
-                    "Load Conversation", list(conv_options.keys())
-                )
-                if st.button("Load Selected Conversation", width="stretch"):
-                    selected_thread_id = conv_options[selected_conv_display]
-                    conv_data = load_conversation(selected_thread_id)
-                    if conv_data and "messages" in conv_data:
-                        st.session_state[messages_key] = [
-                            m
-                            for m in (dict_to_message(x) for x in conv_data["messages"])
-                            if m is not None
-                        ]
-                        st.session_state["thread_id"] = selected_thread_id
-                        st.rerun()
+            history = st.expander(
+                "Conversations enregistrées", key="saved_conversations", on_change="rerun"
+            )
+            if history.open:
+                with history:
+                    show_saved_conversations(user_email, messages_key)
+
+
+def show_saved_conversations(user_email, messages_key):
+    convs = load_user_conversations(user_email)
+    if convs:
+        conv_options = {
+            f"{conv.get('timestamp', 'Unknown')}": conv.get("_id")
+            for conv in convs
+        }
+        selected_conv_display = st.selectbox(
+            "Load Conversation", list(conv_options.keys())
+        )
+        if st.button("Load Selected Conversation", width="stretch"):
+            selected_thread_id = conv_options[selected_conv_display]
+            conv_data = load_conversation(selected_thread_id)
+            if conv_data and "messages" in conv_data:
+                st.session_state[messages_key] = [
+                    m
+                    for m in (dict_to_message(x) for x in conv_data["messages"])
+                    if m is not None
+                ]
+                st.session_state["thread_id"] = selected_thread_id
+                for key in (
+                    "single_agent_context",
+                    "single_response_failed",
+                    "multi_response_failure",
+                    "in_human_feedback_state",
+                ):
+                    st.session_state.pop(key, None)
+                st.rerun()

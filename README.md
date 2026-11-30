@@ -2,7 +2,7 @@
 
 ## Overview
 
-ChatCapitalHumain is an LLM-powered agent-based chatbot designed to analyze and provide insights on student survey data from Acadian schools in Atlantic Canada. The application connects to a PostgreSQL database containing questionnaire responses collected between 2004 and 2019 across seven schools in the region. 
+ChatCapitalHumain is an LLM-powered agent-based chatbot designed to analyze and provide insights on student survey data from Acadian schools in Atlantic Canada. The application connects to a PostgreSQL database containing questionnaire responses collected between 2004 and 2019 across seven schools in the region.
 
 [https://capital.chatacadien.ca/](https://capital.chatacadien.ca/) to interact with the system directly. The sidebar provides access to example questions and the database schema to help formulate effective queries.
 
@@ -11,6 +11,7 @@ ChatCapitalHumain is an LLM-powered agent-based chatbot designed to analyze and 
 ### Database Schema
 
 The application is built around a comprehensive database containing:
+
 - Student responses to 52 questions across five categories (General Questions, Socio-Demographic Information, Post-Secondary Education, Job Market, Employment Search)
 - Data from seven Acadian schools over a 15-year period (2004-2019)
 - Aggregated responses by school, year, questionnaire, and gender
@@ -19,7 +20,7 @@ The application is built around a comprehensive database containing:
 
 The system implements two distinct agent architectures:
 
-1. **Single Agent (simple)**: 
+1. **Single Agent (simple)**:
    - Direct database query processing with the LangChain ReAct pattern
    - Streamlined question-to-SQL flow for straightforward queries
    - Memory persistence across sessions via LangGraph's MemorySaver
@@ -50,11 +51,12 @@ The system implements two distinct agent architectures:
 
 ## Technical Stack
 
-Set the `CHAT_MAX_OUTPUT_TOKENS` environment variable to limit output per model call in both chat modes, including the multi-agent flash model. Use a positive integer. The default is `8096`.
-
 - **Frontend**: Streamlit
 - **Database**: PostgreSQL
 - **LLM Integration**: LangChain, LangGraph
+- **Chat models** use `anthropic/claude-haiku-5.5`, with `openai/gpt-6.1-terra` as a fallback.
+- **Embeddings** use Voyage `voyage-4`, with `mongodb/voyage-4` through OpenRouter as a fallback.
+- **Reranking** uses Voyage `rerank-3`, with `mongodb/rerank-3-lite` and `cohere/rerank-5-fast` as fallbacks.
 - **Vector Search**: FAISS
 - **Visualization**: Plotly
 - **Authentication**: Streamlit authentication for user management

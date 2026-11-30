@@ -1,23 +1,18 @@
-import asyncio
 import os
-import uuid
-from typing import Annotated
+from time import monotonic
 
 import streamlit as st
 from config import Config
 from langchain_community.agent_toolkits.sql.toolkit import SQLDatabaseToolkit
 from langchain_community.utilities.sql_database import SQLDatabase
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_openai import ChatOpenAI
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.graph import START, MessagesState, StateGraph
-from langgraph.graph.message import add_messages
 from langgraph.prebuilt import create_react_agent
 from sqlalchemy import create_engine
 
 from utils.database import save_chat_logs
-from utils.utils import find_code_blocks, remove_code_blocks, execute_code_inline
+from utils.utils import execute_code_inline, find_code_blocks, logger, remove_code_blocks
 
 APP_ICON_PATH = "images/deer.png"
 USER_AVATAR_PATH = "images/avataruser.png"
@@ -32,76 +27,21 @@ def load_schema_template() -> str:
         return file.read()
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def get_sql_database():
     engine = create_engine(Config.get_database_url())
     return SQLDatabase(engine)
 
 
-@st.cache_resource
-def get_llm(model_name: str):
-    return ChatOpenAI(
-        **Config.get_openrouter_config(),
-        model_name=model_name,
+@st.cache_resource(show_spinner=False)
+def get_agent(model_name: str):
+    llm = ChatOpenAI(
+        **Config.get_chat_model_config(model_name),
         temperature=0,
-        max_tokens=Config.get_chat_max_output_tokens(),
-        timeout=None,
-        max_retries=2,
         streaming=True,
     )
 
-
-schema_template = load_schema_template()
-
-# Define available models from configuration secrets
-available_models = Config.get_available_models()
-
-# Initialize the selected model in session state if it doesn't exist or is no longer available
-if (
-    "sa_selected_model" not in st.session_state
-    or st.session_state.sa_selected_model not in available_models
-):
-    st.session_state.sa_selected_model = available_models[0]
-
-
-# Define callback for model selection changes
-def on_model_change():
-    st.session_state.sa_selected_model = st.session_state.model_selector
-
-
-# Restore the sidebar elements to ensure they display properly
-st.sidebar.title("ChatCapitalHumain")
-
-# Add a selectbox to the sidebar for model selection
-st.sidebar.selectbox(
-    "Select Model",
-    options=available_models,
-    index=available_models.index(st.session_state.sa_selected_model),
-    key="model_selector",
-    on_change=on_model_change,
-)
-
-llm = get_llm(st.session_state.sa_selected_model)
-
-
-class State(MessagesState):
-    """Represents the state of our graph."""
-
-    messages: Annotated[list[BaseMessage], add_messages]
-
-
-if "db" not in st.session_state:
-    st.session_state.db = get_sql_database()
-
-if "single_messages" not in st.session_state:
-    st.session_state["single_messages"] = [AIMessage(content=WELCOME_MESSAGE)]
-if "thread_id" not in st.session_state:
-    st.session_state["thread_id"] = str(uuid.uuid4())
-
-
-def chatbot(state: State) -> dict:
-    """Process user input and generate a response using the SQL toolkit."""
-
+    schema_template = load_schema_template()
     system_message_content = f"""
     Vous êtes un agent conversationnel expert de la base de données Capital Humain. Votre rôle est de répondre aux questions des utilisateurs en utilisant les données disponibles, en respectant scrupuleusement les contraintes de la base.
 
@@ -174,180 +114,140 @@ def chatbot(state: State) -> dict:
         ]
     )
 
-    # Setup SQL tools
-    db = st.session_state.get("db") or get_sql_database()
-    st.session_state.db = db
-
-    toolkit = SQLDatabaseToolkit(db=db, llm=llm)
-    tools = toolkit.get_tools()[:1]
-
-    # Create the ReAct agent with the tools and prompt
-    agent_executor = create_react_agent(llm, tools=tools, prompt=prompt)
-
-    # Create a runnable that includes the agent
-    runnable = agent_executor.with_config({"run_name": "agent"})
-
-    # Get the response
-    response = runnable.invoke(
-        {
-            "messages": state["messages"],
-        }
-    )
-
-    # Return the updated state with the agent's response added
-    return {"messages": response["messages"]}
+    toolkit = SQLDatabaseToolkit(db=get_sql_database(), llm=llm)
+    return create_react_agent(llm, tools=toolkit.get_tools()[:1], prompt=prompt)
 
 
-graph_builder = StateGraph(State)
-graph_builder.add_node("chatbot", chatbot)
-graph_builder.add_edge(START, "chatbot")
+def display_assistant_message(container, content):
+    code_matches = find_code_blocks(content)
+    if not code_matches:
+        container.write(content)
+        return
+
+    clean_content = remove_code_blocks(content)
+    if clean_content:
+        container.write(clean_content)
+
+    for match in code_matches:
+        code_content = match.group(1)
+        with container:
+            execute_code_inline(code_content)
+            with st.expander("📝 View Code", expanded=False):
+                st.code(code_content, language="python")
 
 
-@st.cache_resource
-def cache_memory():
-    return MemorySaver()
+def invoke_agent():
+    history = st.session_state["single_messages"]
+    context = st.session_state.get("single_agent_context", history[1:-1])
+    assistant = st.chat_message("assistant", avatar=APP_ICON_PATH)
+    preview = assistant.empty()
+    messages = []
+    accumulated_content = ""
+    next_update = 0.0
+    try:
+        with st.spinner("Réflexion en cours...", show_time=True):
+            agent = get_agent(st.session_state.sa_selected_model)
+            for mode, event in agent.stream(
+                {"messages": [*context, history[-1]]},
+                stream_mode=["messages", "values"],
+            ):
+                if mode == "values":
+                    messages = event["messages"]
+                    continue
+
+                chunk, metadata = event
+                if isinstance(chunk, ToolMessage):
+                    accumulated_content = ""
+                    preview.empty()
+                    next_update = 0.0
+                elif (
+                    isinstance(chunk, AIMessage)
+                    and metadata.get("langgraph_node") == "agent"
+                ):
+                    if chunk.response_metadata.get("finish_reason") == "error":
+                        raise RuntimeError("Model stream ended with an error")
+                    if chunk.tool_calls or getattr(chunk, "tool_call_chunks", None):
+                        continue
+                    if chunk.text:
+                        accumulated_content += chunk.text
+                        now = monotonic()
+                        if now >= next_update:
+                            preview.write(accumulated_content)
+                            next_update = now + 0.075
+
+            last_message = messages[-1] if messages else None
+            if not isinstance(last_message, AIMessage) or not last_message.text.strip():
+                raise ValueError("Single agent produced no response")
+    except Exception as error:
+        preview.empty()
+        logger.error("Single agent response failed (%s)", type(error).__name__)
+        st.session_state["single_response_failed"] = True
+        return
+
+    st.session_state["single_agent_context"] = messages
+    history.append(AIMessage(content=last_message.text, id=last_message.id))
+    preview.empty()
+    display_assistant_message(assistant, last_message.text)
+    if not DEBUGGING and st.user.get("email"):
+        save_chat_logs("single_messages")
 
 
-memory = cache_memory()
-graph_runnable = graph_builder.compile(checkpointer=memory)
+def retry_last_question():
+    st.session_state.pop("single_response_failed", None)
+
+
+# Define available models from configuration secrets
+available_models = Config.get_available_models()
+
+# Initialize the selected model in session state if it doesn't exist or is no longer available
+if (
+    "sa_selected_model" not in st.session_state
+    or st.session_state.sa_selected_model not in available_models
+):
+    st.session_state.sa_selected_model = available_models[0]
+
+
+# Define callback for model selection changes
+def on_model_change():
+    st.session_state.sa_selected_model = st.session_state.model_selector
+
+
+# Restore the sidebar elements to ensure they display properly
+st.sidebar.title("ChatCapitalHumain")
+
+# Add a selectbox to the sidebar for model selection
+st.sidebar.selectbox(
+    "Select Model",
+    options=available_models,
+    index=available_models.index(st.session_state.sa_selected_model),
+    key="model_selector",
+    on_change=on_model_change,
+)
 
 
 @st.fragment
 def display_message_history():
     for message in st.session_state["single_messages"]:
         if isinstance(message, AIMessage):
-            chat_container = st.chat_message("assistant", avatar=APP_ICON_PATH)
-            
-            # Check for code blocks
-            code_matches = find_code_blocks(message.content)
-            
-            if code_matches:
-                # Remove code blocks from the displayed message
-                clean_content = remove_code_blocks(message.content)
-                if clean_content:
-                    chat_container.write(clean_content)
-                
-                # Display each code block with its visualization
-                for match in code_matches:
-                    code_content = match.group(1)
-                    
-                    # Try to execute the code inline to show the plot directly
-                    with chat_container:
-                        #st.markdown("---")
-                        success = execute_code_inline(code_content)
-                        
-                        # Show code in an expander
-                        with st.expander("📝 View Code", expanded=False):
-                            st.code(code_content, language="python")
-            else:
-                # No code blocks, display message as is
-                chat_container.write(message.content)
-                
+            container = st.chat_message("assistant", avatar=APP_ICON_PATH)
+            display_assistant_message(container, message.content)
         elif isinstance(message, HumanMessage):
             st.chat_message("user", avatar=USER_AVATAR_PATH).write(message.content)
 
 
-# Display current messages
 display_message_history()
 
-
-def _extract_text_content(content) -> str:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for block in content:
-            if isinstance(block, str):
-                parts.append(block)
-            elif isinstance(block, dict) and block.get("type") == "text":
-                parts.append(str(block.get("text", "")))
-        return "".join(parts)
-    return ""
-
-
-async def invoke_our_graph(user_input, callables, thread_id):
-    if not isinstance(callables, list):
-        raise TypeError("callables must be a list")
-
-    # Properly format the input for the graph
-    input_message = HumanMessage(content=user_input)
-
-    # Create a message container for streaming that will be cleaned up after
-    assistant_message = st.chat_message("assistant", avatar=APP_ICON_PATH)
-    message_placeholder = assistant_message.empty()
-    accumulated_content = ""
-
-    async for event in graph_runnable.astream(
-        {"messages": [input_message]},
-        config={
-            "callbacks": callables,
-            "configurable": {"thread_id": thread_id},
-        },
-        stream_mode="messages",
-    ):
-        message_chunk, metadata = event[0], event[1]
-        node_name = metadata.get("langgraph_node")
-
-        if isinstance(message_chunk, ToolMessage) or node_name not in ("agent", "chatbot"):
-            accumulated_content = ""
-            message_placeholder.empty()
-            continue
-
-        if isinstance(message_chunk, AIMessage):
-            content = _extract_text_content(message_chunk.content)
-            if content:
-                accumulated_content += content
-                message_placeholder.write(accumulated_content)
-
-    # After streaming completes, add the final message to session state if it has content
-    if accumulated_content:
-        ai_message = AIMessage(content=accumulated_content)
-        st.session_state["single_messages"].append(ai_message)
-
-        # Check for code blocks and display them with inline execution
-        code_matches = find_code_blocks(accumulated_content)
-        if code_matches:
-            # Clear the placeholder and show clean content without code blocks
-            clean_content = remove_code_blocks(accumulated_content)
-            if clean_content:
-                message_placeholder.write(clean_content)
-            else:
-                message_placeholder.empty()
-            
-            # Display each code block with its visualization
-            for match in code_matches:
-                code_content = match.group(1)
-                
-                # Execute the code inline to show the plot directly
-                #assistant_message.markdown("---")
-                success = execute_code_inline(code_content)
-                
-                # Show code in an expander
-                with assistant_message.expander("📝 View Code", expanded=False):
-                    st.code(code_content, language="python")
-
-        # Force display of messages to update with the new message
-        st.rerun()
-
-    return {"messages": st.session_state["single_messages"]}
-
-
-# User input handling
 user_message = st.chat_input("Message ChatCapitalHumain...")
 if user_message:
-    # Display user message
     st.chat_message("user", avatar=USER_AVATAR_PATH).write(user_message)
-    # Add to session state
     st.session_state["single_messages"].append(HumanMessage(content=user_message))
+    retry_last_question()
 
-    # Process the message and display response
 if st.session_state["single_messages"] and isinstance(
     st.session_state["single_messages"][-1], HumanMessage
 ):
-    user_message = st.session_state["single_messages"][-1].content
-    with st.spinner("Thinking...", show_time=True):
-        # Run the async function using asyncio
-        asyncio.run(invoke_our_graph(user_message, [], st.session_state["thread_id"]))
-
-    if not DEBUGGING and st.user.get("email"):
-        save_chat_logs("single_messages")
+    if not st.session_state.get("single_response_failed"):
+        invoke_agent()
+    if st.session_state.get("single_response_failed"):
+        st.warning("La réponse n'a pas pu être générée. Veuillez réessayer.")
+        st.button("Réessayer", on_click=retry_last_question)

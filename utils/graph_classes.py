@@ -5,48 +5,61 @@ import streamlit as st
 from config import Config
 from langchain_community.agent_toolkits.sql.toolkit import SQLDatabaseToolkit
 from langchain_community.utilities.sql_database import SQLDatabase
+from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import create_react_agent
-from pydantic import BaseModel, Field, field_validator
+from openai import APIConnectionError, InternalServerError, RateLimitError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import create_engine
 from typing_extensions import TypedDict
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def _get_sql_database():
     engine = create_engine(Config.get_database_url())
     return SQLDatabase(engine)
 
 
-chat_max_output_tokens = Config.get_chat_max_output_tokens()
-default_llm = ChatOpenAI(
-    model_name=Config.get_default_model(),
-    **Config.get_openrouter_config(),
-    temperature=0,
-    max_tokens=chat_max_output_tokens,
-    streaming=True,
-)
+@st.cache_resource(show_spinner=False)
+def get_llm(model_name=None, *, route_fallback=True):
+    return ChatOpenAI(
+        **Config.get_chat_model_config(model_name, route_fallback=route_fallback),
+        temperature=0,
+    )
 
-flash_llm = ChatOpenAI(
-    model_name=Config.get_flash_model(),
-    **Config.get_openrouter_config(),
-    temperature=0,
-    max_tokens=chat_max_output_tokens,
-    streaming=True,
-)
-analysis_llm = default_llm
 
-# LLM for schema checking and query formulation
-schema_llm = flash_llm
+def require_structured_result(result):
+    if result is None:
+        raise OutputParserException("Expected a structured response")
+    return result
 
-# LLM for running queries
-query_llm = default_llm
 
-# LLM for finalizing results
-final_llm = default_llm
+@st.cache_resource(show_spinner=False)
+def structured_model(output_schema):
+    # OpenRouter can prioritize the fallback for forced tool choice in a model list.
+    # Send the primary model directly for structured calls to preserve model order.
+    primary = get_llm(route_fallback=False).with_structured_output(
+        output_schema, method="function_calling"
+    ) | require_structured_result
+    fallback_model = Config.get_fallback_model()
+    parse_errors = (OutputParserException, ValidationError)
+    if not fallback_model or fallback_model == Config.get_default_model():
+        return primary.with_retry(
+            retry_if_exception_type=parse_errors, stop_after_attempt=2
+        )
+
+    fallback = get_llm(fallback_model, route_fallback=False).with_structured_output(
+        output_schema, method="function_calling"
+    ) | require_structured_result
+    return primary.with_fallbacks(
+        [fallback],
+        exceptions_to_handle=(
+            *parse_errors, APIConnectionError, RateLimitError, InternalServerError,
+        ),
+    )
 
 
 # Define our structured data models
@@ -91,6 +104,7 @@ class DatabaseQueryState(TypedDict):
     human_analyst_feedback: Optional[str]  # Feedback from human expert
     query_results: Optional[str]  # Results of the query
     final_answer: Optional[str]  # Final instructions for SQL agent
+    schema_template: str
 
 
 # Function to analyze the user request
@@ -176,7 +190,7 @@ Procédez ainsi :
     ]
 
     # Create structured LLM call
-    structured_llm = analysis_llm.with_structured_output(AnalysisResult)
+    structured_llm = structured_model(AnalysisResult)
     messages = [
         ("system", query_analysis_instructions + "Messages History: "),
         *messages_history,  # Unpacking the list of tuples
@@ -228,7 +242,7 @@ IMPORTANT : Make sure to follow requested structure and NEVER use special charac
     *   **Demande utilisateur :** {reformulated_request} (La requête exprimée par l'utilisateur.)
     *   **Suggestions précédentes :** {previous_query_proposal} (Votre proposition précédente, si elle existe.)
     *   **Retour d'expert humain :** {human_analyst_feedback} (Le retour de l'expert humain sur votre proposition précédente. Peut être vide.)
-    *   **Schéma de la base de données :** {st.session_state.schema_template} (La structure de la base de données.)
+    *   **Schéma de la base de données :** {state["schema_template"]} (La structure de la base de données.)
 
     **PROCESSUS :**
 
@@ -255,7 +269,7 @@ IMPORTANT : Make sure to follow requested structure and NEVER use special charac
         *   **Ne jamais laisser le champ `user_request_after_feedback` vide.**
         
     """
-    structured_llm = schema_llm.with_structured_output(QueryProposal, method="function_calling")
+    structured_llm = structured_model(QueryProposal)
     query_proposal = structured_llm.invoke(system_message)
 
     return {"query_proposal": query_proposal}
@@ -320,31 +334,23 @@ def run_query(state: DatabaseQueryState):
     - Incluez TOUTES les valeurs retournées par la requête
         """
 
-    db = _get_sql_database()
+    result = get_query_agent().invoke(
+        {"messages": [{"role": "user", "content": run_query_template}]}
+    )
+    return {"query_results": result["messages"][-1].text}
 
-    toolkit = SQLDatabaseToolkit(db=db, llm=query_llm)
-    tools = toolkit.get_tools()
 
-    llm_with_tools = query_llm.bind_tools(tools)
-
-    agent_executor = create_react_agent(llm_with_tools, tools)
-    for step in agent_executor.stream(
-        {"messages": [{"role": "user", "content": run_query_template}]},
-        stream_mode="values",
-    ):
-        step["messages"][-1].pretty_print()
-
-    return {"query_results": step["messages"][-1].content}
+@st.cache_resource(show_spinner=False)
+def get_query_agent():
+    llm = get_llm()
+    toolkit = SQLDatabaseToolkit(db=_get_sql_database(), llm=llm)
+    return create_react_agent(llm, toolkit.get_tools())
 
 
 def finalize_query(state: DatabaseQueryState):
 
     reformulated_request = state["query_proposal"].user_request_after_feedback
     query_results = state["query_results"]
-
-    print("-" * 50)
-    print("Query results: ", query_results)
-    print("-" * 50)
 
     finalize_query_template = f"""     
     Système : Vous êtes un agent de visualisation et de formatage de résultats.
@@ -393,9 +399,9 @@ def finalize_query(state: DatabaseQueryState):
     • Assurez-vous que le code est directement exécutable dans un environnement Streamlit
     """
 
-    final_result = final_llm.invoke(finalize_query_template)
+    final_result = get_llm().invoke(finalize_query_template)
 
-    return {"final_answer": final_result.content}
+    return {"final_answer": final_result.text}
 
 
 # Build the graph

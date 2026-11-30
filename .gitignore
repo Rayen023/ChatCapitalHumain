@@ -156,3 +156,6 @@ dmypy.json
 cython_debug/
 
 .DS_Store
+
+# Private search snapshots
+/.local-indexes/

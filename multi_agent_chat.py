@@ -1,6 +1,5 @@
 import os
 import uuid
-from typing import Any, Dict
 
 import streamlit as st
 from config import Config
@@ -10,14 +9,12 @@ APP_ICON_PATH = "images/deer.png"
 
 
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_core.tracers import LangChainTracer
-from langsmith import Client
 
 # Import utilities
 from utils.database import save_chat_logs
 from utils.graph_classes import graph
 from utils.st_callable_util import get_streamlit_cb
-from utils.utils import add_visualization_buttons_to_message, format_response
+from utils.utils import add_visualization_buttons_to_message, format_response, logger
 
 # Application constants
 USER_AVATAR_PATH = "images/avataruser.png"
@@ -26,18 +23,10 @@ SCHEMA_TEMPLATE_PATH = os.path.join("utils", "schema_template.txt")
 DEBUGGING = Config.is_debugging()
 
 
-# Set up page configuration
-
-
-def init_session_state():
-    """Initialize session state variables if they don't exist."""
-    if "messages" not in st.session_state:
-        st.session_state["messages"] = [AIMessage(content=WELCOME_MESSAGE)]
-    if "thread_id" not in st.session_state:
-        st.session_state["thread_id"] = str(uuid.uuid4())
-    if "schema_template" not in st.session_state:
-        with open(SCHEMA_TEMPLATE_PATH, "r", encoding="utf-8") as file:
-            st.session_state.schema_template = file.read()
+@st.cache_data
+def load_schema_template():
+    with open(SCHEMA_TEMPLATE_PATH, "r", encoding="utf-8") as file:
+        return file.read()
 
 
 def display_chat_history():
@@ -74,75 +63,107 @@ def process_graph_event(event, response_placeholder):
             st.session_state["messages"].append(AIMessage(content=response))
             add_visualization_buttons_to_message(response_placeholder, response)
 
-            # Display feedback buttons
-            col1, col2 = st.columns(2)
-            with col1:
-                st.button(
-                    "Oui/Correct",
-                    on_click=add_button_response,
-                    args=("Oui, c'est correct.",),
-                    key="yes_button",
-                    width="stretch",
-                )
-            with col2:
-                st.button(
-                    "Rechercher des questions similaires",
-                    on_click=add_button_response,
-                    args=(
-                        "Rechercher des questions similaires qui pourraient également répondre à ma demande.",
-                    ),
-                    key="search_similar",
-                    width="stretch",
-                )
-
             st.session_state["in_human_feedback_state"] = True
-        else:
-            st.session_state["in_human_feedback_state"] = False
 
     elif event.get("finalize_query"):
-
         final_answer = event["finalize_query"]["final_answer"]
+        if not final_answer.strip():
+            raise ValueError("Multi-agent workflow produced no response")
         st.session_state["messages"].append(AIMessage(content=final_answer))
+        st.session_state["in_human_feedback_state"] = False
         add_visualization_buttons_to_message(response_placeholder, final_answer)
-        config = {
-            "configurable": {"thread_id": st.session_state["thread_id"]},
-        }
 
-        graph.update_state(
-            config,
-            {
-                "query_proposal": None,
-                "human_analyst_feedback": None,
-                "query_results": None,
-                "final_answer": None,
-                "analysis_result": None,
-                "user_request": None,
-                "message_history": None,
-            },
+
+def display_feedback_buttons():
+    col1, col2 = st.columns(2)
+    with col1:
+        st.button(
+            "Oui/Correct",
+            on_click=add_button_response,
+            args=("Oui, c'est correct.",),
+            key="yes_button",
+            width="stretch",
+        )
+    with col2:
+        st.button(
+            "Rechercher des questions similaires",
+            on_click=add_button_response,
+            args=(
+                "Rechercher des questions similaires qui pourraient également répondre à ma demande.",
+            ),
+            key="search_similar",
+            width="stretch",
         )
 
 
 def add_button_response(button_str):
     """Add the button response as a user message"""
     st.session_state["messages"].append(HumanMessage(content=button_str))
-    # st.chat_message("user", avatar=USER_AVATAR_PATH).write(button_str)
-    # st.rerun()  # Rerun to process the new message
 
 
-@st.cache_resource
-def get_langchain_tracer():
-    api_key = os.getenv("LANGSMITH_API_KEY")
-    if not api_key:
-        return None
-    langsmith_client = Client(
-        api_key=api_key,
-        api_url=os.getenv("LANGSMITH_ENDPOINT"),
-    )
-    return LangChainTracer(client=langsmith_client)
+def retry_last_question():
+    st.session_state["multi_response_failure"]["retry"] = True
 
 
-# Initialize app
-init_session_state()
+def run_turn(message, resume=False):
+    history = st.session_state["messages"]
+    config = {"configurable": {"thread_id": st.session_state["thread_id"]}}
+    response_placeholder = st.empty()
+    if DEBUGGING:
+        config["callbacks"] = [get_streamlit_cb(st.empty())]
+
+    try:
+        with st.spinner("Réflexion en cours...", show_time=True):
+            schema_template = load_schema_template()
+            input_data = None
+            if not resume:
+                if st.session_state.get("in_human_feedback_state"):
+                    graph.update_state(
+                        config,
+                        {
+                            "human_analyst_feedback": message.content,
+                            "schema_template": schema_template,
+                        },
+                        as_node="human_feedback",
+                    )
+                else:
+                    input_data = {
+                        "user_request": message.content,
+                        "message_history": history,
+                        "schema_template": schema_template,
+                        "query_proposal": None,
+                        "human_analyst_feedback": None,
+                        "query_results": None,
+                        "final_answer": None,
+                        "analysis_result": None,
+                    }
+            for event in graph.stream(input_data, config=config, stream_mode="updates"):
+                process_graph_event(event, response_placeholder)
+            if history[-1] is message:
+                raise ValueError("Multi-agent workflow did not respond to the latest message")
+    except Exception as error:
+        logger.error("Multi-agent turn failed (%s)", type(error).__name__)
+        resume = False
+        try:
+            snapshot = graph.get_state(config)
+            input_history = snapshot.values.get("message_history") or []
+            if st.session_state.get("in_human_feedback_state"):
+                started = snapshot.values.get("human_analyst_feedback") == message.content
+            else:
+                started = bool(input_history and input_history[-1].id == message.id)
+            resume = bool(started and snapshot.next and snapshot.next != ("human_feedback",))
+        except Exception as checkpoint_error:
+            logger.error("Workflow checkpoint lookup failed (%s)", type(checkpoint_error).__name__)
+        st.session_state["multi_response_failure"] = {
+            "message_id": message.id,
+            "resume": resume,
+        }
+        return
+
+    st.session_state.pop("multi_response_failure", None)
+    if not DEBUGGING and st.user.get("email"):
+        save_chat_logs("messages")
+
 
 # Display logo
 st.logo(
@@ -151,72 +172,27 @@ st.logo(
     size="large",
 )
 
-langchain_tracer = get_langchain_tracer()
-
 display_chat_history()
 
-# Handle chat input
 prompt = st.chat_input("Message ChatCapitalHumain...")
 if prompt:
     st.session_state["messages"].append(HumanMessage(content=prompt))
     st.chat_message("user", avatar=USER_AVATAR_PATH).write(prompt)
 
-# Process latest message if it's from the user
-if st.session_state["messages"] and isinstance(
-    st.session_state.messages[-1], HumanMessage
+last_message = st.session_state["messages"][-1]
+if isinstance(last_message, HumanMessage):
+    if last_message.id is None:
+        last_message.id = str(uuid.uuid4())
+    failure = st.session_state.get("multi_response_failure", {})
+    if failure.get("message_id") != last_message.id:
+        run_turn(last_message)
+    elif failure.get("retry"):
+        run_turn(last_message, resume=failure["resume"])
+    if st.session_state.get("multi_response_failure"):
+        st.warning("La réponse n'a pas pu être générée. Veuillez réessayer.")
+        st.button("Réessayer", on_click=retry_last_question)
+
+if st.session_state.get("in_human_feedback_state") and isinstance(
+    st.session_state["messages"][-1], AIMessage
 ):
-
-    user_message = st.session_state.messages[-1].content
-    response_placeholder = st.empty()
-    streamlit_callback = get_streamlit_cb(st.empty())
-
-    thread_config = {"configurable": {"thread_id": st.session_state["thread_id"]}}
-    debug_config = {
-        "callbacks": [streamlit_callback],
-        "configurable": {"thread_id": st.session_state["thread_id"]},
-    }
-
-    if not st.session_state.get("in_human_feedback_state", False):
-        input_data = {
-            "user_request": user_message,
-            "message_history": st.session_state["messages"],
-        }
-        if not DEBUGGING:
-            try:
-                with st.spinner("Réflexion en cours...", show_time=True):
-                    for event in graph.stream(
-                        input_data,
-                        config=thread_config,
-                        stream_mode="updates",
-                    ):
-                        process_graph_event(event, response_placeholder)
-            except Exception:
-                st.error(
-                    "Une erreur temporaire s'est produite. Veuillez rafraîchir la page ou commencer un nouveau chat. Si l'erreur persiste, n'hésitez pas à nous contacter."
-                )
-        else:
-            for event in graph.stream(input_data, config=debug_config, stream_mode="updates"):
-                process_graph_event(event, response_placeholder)
-
-    elif user_message:
-        graph.update_state(
-            thread_config,
-            {"human_analyst_feedback": user_message},
-            as_node="human_feedback",
-        )
-        if not DEBUGGING:
-            try:
-                with st.spinner("Traitement en cours...", show_time=True):
-                    for event in graph.stream(
-                        None, config=thread_config, stream_mode="updates"
-                    ):
-                        process_graph_event(event, response_placeholder)
-            except Exception:
-                st.error(
-                    "Une erreur temporaire s'est produite. Veuillez rafraîchir la page ou commencer un nouveau chat. Si l'erreur persiste, n'hésitez pas à nous contacter."
-                )
-        else:
-            for event in graph.stream(None, config=debug_config, stream_mode="updates"):
-                process_graph_event(event, response_placeholder)
-    if not DEBUGGING and st.user.get("email"):
-        save_chat_logs("messages")
+    display_feedback_buttons()

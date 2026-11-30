@@ -22,7 +22,9 @@ threading.Thread(
 # Create the Motor client using the background loop
 _mongo_uri = get_env_variable("MONGO_URI")
 client = (
-    motor.motor_asyncio.AsyncIOMotorClient(_mongo_uri, io_loop=_background_loop)
+    motor.motor_asyncio.AsyncIOMotorClient(
+        _mongo_uri, io_loop=_background_loop, timeoutMS=4000
+    )
     if _mongo_uri
     else None
 )

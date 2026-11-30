@@ -1,12 +1,15 @@
 import streamlit as st
 from config import Config
 from langchain_community.vectorstores import FAISS
-from langchain_voyageai import VoyageAIEmbeddings, VoyageAIRerank
+
+from local_search import LocalFirstVectorStore
+from utils.utils import logger
+from voyage_search import SearchEmbeddings, SearchReranker
 
 
 @st.cache_resource
 def _get_voyage_embeddings():
-    return VoyageAIEmbeddings(
+    return SearchEmbeddings(
         model="voyage-3-large",
         voyage_api_key=Config.get_voyage_api_key(),
     )
@@ -14,32 +17,39 @@ def _get_voyage_embeddings():
 
 @st.cache_resource
 def _get_voyage_reranker(top_k: int):
-    return VoyageAIRerank(
-        model="rerank-2",
+    return SearchReranker(
         top_k=top_k,
         voyage_api_key=Config.get_voyage_api_key(),
     )
 
 
 @st.cache_resource
-def _load_faiss_store(index_path: str):
-    return FAISS.load_local(
+def _load_question_store(index_path: str):
+    return LocalFirstVectorStore(
         index_path,
-        _get_voyage_embeddings(),
-        allow_dangerous_deserialization=True,
+        lambda: FAISS.load_local(
+            index_path,
+            _get_voyage_embeddings(),
+            allow_dangerous_deserialization=True,
+        ),
+        voyage_api_key=Config.get_voyage_api_key(),
     )
 
 
-def _clamp_score(score) -> float:
+def show_relevance_score(document):
+    score = document.metadata.get("relevance_score")
+    if score is None:
+        return
     try:
-        return max(0.0, min(1.0, float(score)))
+        bounded_score = max(0.0, min(1.0, float(score)))
     except (TypeError, ValueError):
-        return 0.0
+        return
+    st.progress(bounded_score)
 
 
 def query_vector_store(text_input):
     """Retrieve and rerank answerable questions for the given query."""
-    vector_store = _load_faiss_store("answerable-questions-index-cohere")
+    vector_store = _load_question_store("answerable-questions-index-cohere")
     docs = vector_store.similarity_search(text_input, k=20)
     if not docs:
         return []
@@ -47,20 +57,35 @@ def query_vector_store(text_input):
     return list(reranker.compress_documents(docs, text_input))
 
 
+@st.cache_data(ttl=300, max_entries=32, show_spinner=False)
+def query_subject(subject):
+    return query_vector_store(subject)
+
+
+def run_sidebar_search(results_key, search, *args):
+    try:
+        st.session_state[results_key] = search(*args)
+    except Exception as error:
+        logger.error("Sidebar search failed (%s)", type(error).__name__)
+        st.session_state[results_key] = None
+
+
 def search_questions_callback():
     """Callback function for search questions text input."""
-    text_input = st.session_state.search_questions
+    text_input = st.session_state.search_questions.strip()
     if text_input:
-        st.session_state.search_questions_results = query_vector_store(text_input)
+        run_sidebar_search("search_questions_results", query_vector_store, text_input)
+    else:
+        st.session_state.pop("search_questions_results", None)
 
 
 def select_subject_callback():
     """Callback function for subject dropdown selection."""
     selected_subject = st.session_state.question_selector
     if selected_subject:
-        st.session_state.subject_selection_results = query_vector_store(
-            selected_subject
-        )
+        run_sidebar_search("subject_selection_results", query_subject, selected_subject)
+    else:
+        st.session_state.pop("subject_selection_results", None)
 
 
 def ask_example_question(question: str):
@@ -99,11 +124,13 @@ def search_questions():
 
         if "subject_selection_results" in st.session_state and selected_question:
             results = st.session_state.subject_selection_results
-            if not results:
+            if results is None:
+                st.warning("La recherche est momentanément indisponible.")
+            elif not results:
                 st.info("Aucun résultat trouvé pour ce sujet.")
             else:
                 for i, doc in enumerate(results):
-                    st.progress(_clamp_score(doc.metadata.get("relevance_score", 0)))
+                    show_relevance_score(doc)
                     st.button(
                         doc.page_content,
                         on_click=ask_example_question,
@@ -121,11 +148,13 @@ def search_questions():
         if "search_questions_results" in st.session_state:
             st.subheader("Résultats de recherche")
             results = st.session_state.search_questions_results
-            if not results:
+            if results is None:
+                st.warning("La recherche est momentanément indisponible.")
+            elif not results:
                 st.info("Aucun résultat trouvé.")
             else:
                 for i, doc in enumerate(results):
-                    st.progress(_clamp_score(doc.metadata.get("relevance_score", 0)))
+                    show_relevance_score(doc)
                     st.button(
                         doc.page_content,
                         on_click=ask_example_question,
@@ -137,10 +166,11 @@ def search_questions():
 
 def search_documents_callback():
     """Callback function for document search text inputs."""
-    text_input = st.session_state.search_query
+    text_input = st.session_state.search_query.strip()
     type_id = st.session_state.type_id
     question_id = st.session_state.question_id
 
+    st.session_state.pop("search_documents_results", None)
     if text_input or type_id or question_id:
         filter_dict = {}
         if type_id:
@@ -157,20 +187,16 @@ def search_documents_callback():
                 st.warning("Question ID must be a number")
                 return
 
-        query = text_input if text_input else " "
-        vector_store = _load_faiss_store("faiss_index_db_questions")
-        if filter_dict:
-            docs = vector_store.similarity_search(query, k=8, filter=filter_dict)
-        else:
-            docs = vector_store.similarity_search(query, k=8)
+        run_sidebar_search("search_documents_results", query_documents, text_input or " ", filter_dict)
 
-        if docs:
-            reranker = _get_voyage_reranker(top_k=6)
-            results = list(reranker.compress_documents(docs, query))
-        else:
-            results = []
 
-        st.session_state.search_documents_results = results
+def query_documents(query, filters):
+    vector_store = _load_question_store("faiss_index_db_questions")
+    docs = vector_store.similarity_search(query, k=8, filter=filters or None)
+    if not docs:
+        return []
+    reranker = _get_voyage_reranker(top_k=6)
+    return list(reranker.compress_documents(docs, query))
 
 
 def search_documents():
@@ -196,7 +222,9 @@ def search_documents():
         if "search_documents_results" in st.session_state:
             results = st.session_state.search_documents_results
 
-            if not results:
+            if results is None:
+                st.warning("La recherche est momentanément indisponible.")
+            elif not results:
                 st.info("No results found.")
             else:
                 for doc in results:
@@ -214,4 +242,4 @@ def search_documents():
                         for key, value in doc.metadata.items():
                             st.write(f"**{key}**: {value}")
 
-                        st.progress(_clamp_score(doc.metadata.get("relevance_score", 0)))
+                        show_relevance_score(doc)

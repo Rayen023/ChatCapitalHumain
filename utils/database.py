@@ -5,6 +5,10 @@ import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 
 from utils.connection import _background_loop, collection
+from utils.utils import logger
+
+# Accessed only by the background loop.
+_pending_saves = {}
 
 
 def message_to_dict(msg):
@@ -16,42 +20,40 @@ def message_to_dict(msg):
     return {}
 
 
-async def save_chat_logs_async(email, messages, thread_id):
-    if collection is None:
-        return
-    messages_to_save = [message_to_dict(msg) for msg in messages]
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    await collection.update_one(
-        {"_id": thread_id},
-        {
-            "$set": {
-                "timestamp": timestamp,
-                "messages": messages_to_save,
-                "email": email,
-            }
-        },
-        upsert=True,
-    )
+def queue_chat_save(thread_id, payload):
+    previous_save = _pending_saves.get(thread_id)
+
+    async def save_in_order():
+        try:
+            if previous_save is not None:
+                await previous_save
+            await collection.update_one(
+                {"_id": thread_id},
+                {"$set": payload},
+                upsert=True,
+            )
+        except Exception as error:
+            logger.error("MongoDB chat save failed (%s)", type(error).__name__)
+        finally:
+            if _pending_saves.get(thread_id) is asyncio.current_task():
+                _pending_saves.pop(thread_id)
+
+    _pending_saves[thread_id] = asyncio.create_task(save_in_order())
 
 
 def save_chat_logs(messages_key="messages"):
-    # Capture the required state in the main thread
     email = st.user.get("email")
-    if not email:
-        return  # Ensure user is logged in
+    thread_id = st.session_state.get("thread_id")
+    if collection is None or not email or not thread_id:
+        return
 
     messages = st.session_state.get(messages_key, [])
-    thread_id = st.session_state.get("thread_id")
-
-    # Schedule the coroutine on the background event loop
-    future = asyncio.run_coroutine_threadsafe(
-        save_chat_logs_async(email, messages, thread_id), _background_loop
+    _background_loop.call_soon_threadsafe(
+        queue_chat_save,
+        thread_id,
+        {
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "messages": [message_to_dict(msg) for msg in messages],
+            "email": email,
+        },
     )
-    # Optionally, wait for the result or log errors
-    try:
-        result = future.result(
-            timeout=5
-        )  # Wait up to 5 seconds for the save to complete
-    except Exception as e:
-        # Log the exception if saving fails
-        print("Async save failed:", e)
