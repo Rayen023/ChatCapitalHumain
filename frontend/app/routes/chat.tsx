@@ -1,0 +1,317 @@
+import {
+  APP_ICONS,
+  AppShell,
+  COMMON_UI_COPY,
+  Composer,
+  ConfirmButton,
+  type Language,
+  LanguageToggle,
+  NEW_CHAT_COPY,
+  RelatedAppsPanel,
+  type StarterItem,
+  Transcript,
+  WelcomeView,
+  buildTranscriptLabels,
+  useChat,
+} from "@chatacadien/ui";
+import { Check, Search, Send, X } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { ChartRenderer, type ChartSpec } from "../components/ChartRenderer";
+import { QuestionFinder } from "../components/QuestionFinder";
+import {
+  type CatalogTopic,
+  QuestionsCatalog,
+} from "../components/QuestionsCatalog";
+import { STRINGS } from "../i18n";
+
+type ChatMode = "direct" | "review";
+
+interface CatalogPayload {
+  topics: CatalogTopic[];
+  starters: StarterItem[];
+  years_range: string;
+  schools_count: number;
+  questions_count: number;
+}
+
+export default function ChatRoute() {
+  const [language, setLanguage] = useState<Language>("fr");
+  const [mode, setMode] = useState<ChatMode>("direct");
+  const [correctionDraft, setCorrectionDraft] = useState("");
+  const pendingActionRef = useRef<"approve" | "cancel" | null>(null);
+  const [catalog, setCatalog] = useState<CatalogPayload>({
+    topics: [],
+    starters: [],
+    years_range: "2004–2019",
+    schools_count: 7,
+    questions_count: 52,
+  });
+
+  const strings = STRINGS[language];
+  const common = COMMON_UI_COPY[language];
+
+  useEffect(() => {
+    fetch("/api/catalog")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: CatalogPayload | null) => {
+        if (data) setCatalog(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const {
+    messages,
+    draft,
+    setDraft,
+    phase,
+    isStreaming,
+    sendMessage,
+    stop,
+    regenerate,
+    reviseLastFailed,
+    reset,
+  } = useChat({
+    endpoint: "/api/chat",
+    buildRequestBody: (payload) => {
+      const action = pendingActionRef.current;
+      pendingActionRef.current = null;
+      return {
+        ...payload,
+        mode,
+        ...(action ? { action } : {}),
+      };
+    },
+  });
+
+  const handleModeChange = (nextMode: ChatMode) => {
+    if (nextMode === mode) return;
+    reset();
+    setMode(nextMode);
+  };
+
+  const triggerReviewAction = (action: "approve" | "cancel", label: string) => {
+    if (isStreaming) return;
+    pendingActionRef.current = action;
+    setCorrectionDraft("");
+    void sendMessage(label);
+  };
+
+  const handleSubmitCorrection = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = correctionDraft.trim();
+    if (!trimmed || isStreaming) return;
+    pendingActionRef.current = null;
+    setCorrectionDraft("");
+    void sendMessage(trimmed);
+  };
+
+  return (
+    <AppShell
+      brandTitle={strings.title}
+      logoSrc={APP_ICONS.capitalhumain}
+      openMenuLabel={common.openMenu}
+      closeMenuLabel={common.close}
+      storageKey="chatcapitalhumain.sidebarWidth"
+      headerLeft={
+        <div
+          role="group"
+          aria-label="Mode"
+          className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs font-medium"
+        >
+          <button
+            type="button"
+            onClick={() => handleModeChange("direct")}
+            aria-pressed={mode === "direct"}
+            className={`rounded-lg px-2.5 py-1.5 transition-[background-color,color,box-shadow] duration-150 ease-out ${
+              mode === "direct"
+                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {strings.directMode}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModeChange("review")}
+            aria-pressed={mode === "review"}
+            className={`rounded-lg px-2.5 py-1.5 transition-[background-color,color,box-shadow] duration-150 ease-out ${
+              mode === "review"
+                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {strings.reviewMode}
+          </button>
+        </div>
+      }
+      headerRight={<LanguageToggle language={language} onChange={setLanguage} />}
+      sidebarContent={(closeMobile) => (
+        <div className="space-y-4">
+          <ConfirmButton
+            {...NEW_CHAT_COPY[language]}
+            disabled={messages.length === 0}
+            onConfirm={() => {
+              reset();
+              closeMobile();
+            }}
+          />
+
+          <hr className="border-[var(--border-subtle)]" />
+
+          <QuestionFinder
+            topics={catalog.topics}
+            strings={strings}
+            onSelectQuestion={(q) => {
+              setDraft(q);
+              closeMobile();
+            }}
+          />
+
+          <QuestionsCatalog
+            topics={catalog.topics}
+            strings={strings}
+            onSelectQuestion={(q) => {
+              setDraft(q);
+              closeMobile();
+            }}
+          />
+
+          <RelatedAppsPanel currentApp="capitalhumain" language={language} />
+        </div>
+      )}
+      sidebarFooter={strings.footerAttribution}
+      footer={
+        <div className="mx-auto max-w-4xl space-y-1.5">
+          <p className="text-xs text-[var(--text-muted)]">
+            {mode === "direct" ? strings.directHint : strings.reviewHint}
+          </p>
+          <Composer
+            value={draft}
+            onChange={setDraft}
+            onSubmit={sendMessage}
+            onStop={stop}
+            isStreaming={isStreaming}
+            placeholder={strings.placeholder}
+            sendLabel={common.send}
+            stopLabel={common.stop}
+          />
+        </div>
+      }
+    >
+      {messages.length === 0 ? (
+        <WelcomeView
+          title={strings.title}
+          logoSrc={APP_ICONS.capitalhumain}
+          subtitle={strings.statsSummary(
+            catalog.questions_count,
+            catalog.schools_count,
+            catalog.years_range,
+          )}
+          intro={strings.intro}
+          starterPrompt={common.starterPrompt}
+          starters={catalog.starters}
+          onSelectStarter={setDraft}
+        />
+      ) : (
+        <Transcript
+          messages={messages}
+          phase={phase}
+          isStreaming={isStreaming}
+          containerClassName="max-w-4xl"
+          assistantAvatarSrc={APP_ICONS.capitalhumain}
+          userAvatarSrc={APP_ICONS.user}
+          assistantName={strings.title}
+          labels={buildTranscriptLabels(language, {
+            thinking: strings.thinking,
+            retrieval: strings.retrieval,
+            writing: strings.writing,
+            responseEmpty: strings.responseEmpty,
+            responseFailed: strings.responseFailed,
+          })}
+          onRetry={regenerate}
+          onRevise={reviseLastFailed}
+          renderMessageExtras={(msg) => {
+            const isLast = messages[messages.length - 1]?.id === msg.id;
+            const charts = (msg.charts ?? []) as unknown as ChartSpec[];
+            return (
+              <div className="space-y-4">
+                {charts.map((spec, idx) => (
+                  <ChartRenderer
+                    key={`${msg.id}-chart-${idx}`}
+                    spec={spec}
+                    strings={strings}
+                  />
+                ))}
+                {isLast && !isStreaming && msg.confirmation && (
+                  <div className="space-y-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 p-3.5">
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      {strings.reviewPrompt}
+                    </p>
+
+                    <form
+                      onSubmit={handleSubmitCorrection}
+                      className="flex flex-col gap-2 sm:flex-row"
+                    >
+                      <input
+                        type="text"
+                        value={correctionDraft}
+                        onChange={(e) => setCorrectionDraft(e.target.value)}
+                        placeholder={strings.correctionPlaceholder}
+                        aria-label={strings.correctionPlaceholder}
+                        className="min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!correctionDraft.trim()}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)] transition-[background-color,border-color,opacity,transform] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.96] disabled:opacity-45"
+                      >
+                        <Send className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <span>{strings.sendCorrection}</span>
+                      </button>
+                    </form>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerReviewAction("approve", strings.approveAction)
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-white shadow-[var(--shadow-xs)] transition-[background-color,transform] duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.96]"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>{strings.approveAction}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isStreaming) return;
+                          pendingActionRef.current = null;
+                          setCorrectionDraft("");
+                          void sendMessage(strings.similarQuestionsPrompt);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-[background-color,border-color,transform] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.96]"
+                      >
+                        <Search className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <span>{strings.similarQuestionsAction}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerReviewAction("cancel", strings.cancelAction)
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-[background-color,transform] duration-150 hover:bg-[var(--bg-subtle)] active:scale-[0.96]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span>{strings.cancelAction}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          }}
+        />
+      )}
+    </AppShell>
+  );
+}

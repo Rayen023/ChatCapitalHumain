@@ -1,10 +1,9 @@
-import logging
+"""Chart specification validation and extraction for ChatCapitalHumain."""
+
 import re
 from collections import defaultdict
-from html import escape
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-import streamlit as st
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -13,10 +12,6 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
-
-from utils.chat_session import stage_question
-
-logger = logging.getLogger(__name__)
 
 MAX_CHARTS = 3
 MAX_CHART_CHARS = 32_000
@@ -181,15 +176,14 @@ class ChartSpec(BaseModel):
             raise ValueError("Stacked percentages cannot exceed 100 per category")
 
 
-def split_chart_blocks(
-    content: str, *, include_charts: bool = True
-) -> tuple[str, list[str]]:
-    """Extract chart blocks while leaving ordinary Markdown fences intact."""
-    prose = []
-    charts = []
-    fence = None
-    chart_start = None
+def split_chart_blocks(content: str) -> tuple[str, list[str]]:
+    """Extract ```chart fenced blocks while leaving other Markdown fences intact."""
+    prose: list[str] = []
+    charts: list[str] = []
+    fence: str | None = None
+    chart_start: int | None = None
     cursor = 0
+
     for match in FENCE.finditer(content):
         marker, info = match.groups()
         if fence is None:
@@ -202,194 +196,39 @@ def split_chart_blocks(
         elif marker[0] == fence[0] and len(marker) >= len(fence) and not info.strip():
             fence = None
             if chart_start is not None:
-                if include_charts and len(charts) < MAX_CHARTS:
+                if len(charts) < MAX_CHARTS:
                     size = match.start() - chart_start
                     block = (
                         content[chart_start : match.start()]
                         if size <= MAX_CHART_CHARS
                         else ""
                     )
-                    charts.append(block)
+                    charts.append(block.strip())
                 cursor = match.end()
                 chart_start = None
 
     if chart_start is None:
         prose.append(content[cursor:])
-    elif include_charts and len(charts) < MAX_CHARTS:
-        charts.append("")
-    return "".join(prose).strip("\r\n"), charts
-
-
-def plot_labels(values: list[str | float]) -> list[str | float]:
-    # Plotly supports HTML in labels, so escape model text before passing it in.
-    return [escape(value) if isinstance(value, str) else value for value in values]
-
-
-def counts_on_hover(series: ChartSeries) -> list[str]:
-    if series.counts is None:
-        return [""] * len(series.y)
-    return [
-        f"<br>Effectifs : {counts.numerator} / {counts.denominator}" if counts else ""
-        for counts in series.counts
-    ]
-
-
-def plot_chart(container, chart: ChartSpec, key: str):
-    import plotly.graph_objects as go
-
-    layout: dict = dict(template="none", title=escape(chart.title))
-    suffix = "%" if chart.value_format == "percent" else ""
-    first_series = chart.series[0]
-    category_axis = dict(
-        title=escape(chart.x_label),
-        type="category" if isinstance(first_series.x[0], str) else "linear",
-        automargin=True,
-    )
-    value_axis = dict(title=escape(chart.y_label), type="linear", ticksuffix=suffix)
-
-    if chart.type == "donut":
-        traces = [
-            go.Pie(
-                labels=plot_labels(first_series.x),
-                values=first_series.y,
-                hole=0.45,
-                sort=False,
-                textinfo="label" if suffix else "label+percent",
-                customdata=counts_on_hover(first_series),
-                hovertemplate=f"%{{label}}<br>%{{value}}{suffix}%{{customdata}}<extra></extra>",
-            )
-        ]
-    elif chart.type == "heatmap":
-        layout.update(
-            xaxis=category_axis,
-            yaxis=dict(
-                title=escape(chart.row_label) if chart.row_label else None,
-                type="category",
-                autorange="reversed",
-                automargin=True,
-            ),
-        )
-        traces = [
-            go.Heatmap(
-                x=plot_labels(first_series.x),
-                y=[escape(series.name) for series in chart.series],
-                z=[series.y for series in chart.series],
-                customdata=[counts_on_hover(series) for series in chart.series],
-                colorscale="Blues",
-                zmin=0 if suffix else None,
-                zmax=100 if suffix else None,
-                colorbar=dict(title=escape(chart.y_label), ticksuffix=suffix),
-                hoverongaps=False,
-                hovertemplate=f"%{{y}} · %{{x}}<br>%{{z}}{suffix}%{{customdata}}<extra></extra>",
-            )
-        ]
     else:
-        horizontal = chart.orientation == "horizontal"
-        if horizontal and category_axis["type"] == "category":
-            category_axis["autorange"] = "reversed"
-        category_coordinate, value_coordinate = ("y", "x") if horizontal else ("x", "y")
-        layout[f"{category_coordinate}axis"] = category_axis
-        layout[f"{value_coordinate}axis"] = value_axis
-        if chart.type == "bar":
-            layout["barmode"] = chart.bar_mode
+        prose.append(content[cursor:])
 
-        traces = []
-        for series in chart.series:
-            hover_counts = "%{customdata}" if series.counts is not None else ""
-            trace: dict = dict(
-                name=escape(series.name),
-                customdata=counts_on_hover(series) if hover_counts else None,
-                hovertemplate=(
-                    f"%{{{category_coordinate}}}<br>%{{{value_coordinate}}}{suffix}"
-                    f"{hover_counts}<extra>%{{fullData.name}}</extra>"
-                ),
-            )
-            trace[category_coordinate] = plot_labels(series.x)
-            trace[value_coordinate] = series.y
-            if chart.type == "bar":
-                traces.append(go.Bar(**trace, orientation="h" if horizontal else "v"))
-            else:
-                mode = "lines+markers" if chart.type == "line" else "markers"
-                traces.append(go.Scatter(**trace, mode=mode, connectgaps=False))
-
-    container.plotly_chart(go.Figure(data=traces, layout=layout), key=key)
+    return "".join(prose).strip(), charts
 
 
-def literal_label(value: str) -> str:
-    return re.sub(r"([\\`*_{\[\]<>])", r"\\\1", value)
-
-
-def chart_rows(chart: ChartSpec) -> list[dict[str, str]]:
-    has_counts = any(series.counts is not None for series in chart.series)
-    suffix = " %" if chart.value_format == "percent" else ""
-    rows = []
-    for series in chart.series:
-        for index, (category, value) in enumerate(zip(series.x, series.y)):
-            row = {
-                "Série": literal_label(series.name),
-                "Catégorie": literal_label(category) if isinstance(category, str) else str(category),
-                "Valeur": "Donnée manquante" if value is None else f"{value}{suffix}",
-            }
-            if has_counts:
-                counts = series.counts[index] if series.counts is not None else None
-                row["Numérateur"] = str(counts.numerator) if counts else "Non fourni"
-                row["Dénominateur"] = str(counts.denominator) if counts else "Non fourni"
-            rows.append(row)
-    return rows
-
-
-def render_chart(container, chart: ChartSpec, key: str):
-    table_label = f"Données · {literal_label(chart.title)}"
-    try:
-        plot_chart(container, chart, key)
-    except Exception as error:
-        logger.error("Chart rendering failed (%s)", type(error).__name__)
-        container.warning("Le graphique n’a pas pu être affiché. Consultez les valeurs dans le tableau.")
-        container.table(chart_rows(chart))
-    else:
-        container.expander(table_label).table(chart_rows(chart))
-
-
-@st.dialog("Graphique")
-def show_chart(chart: ChartSpec, key: str):
-    render_chart(st, chart, key)
-
-
-def display_assistant_message(
-    container, content: str, *, key: str, inline: bool, messages_key: str | None = None,
-    question: str = ""
-):
-    prose, chart_blocks = split_chart_blocks(content)
-    if prose:
-        container.markdown(prose)
-    skipped_chart = False
-    for index, block in enumerate(chart_blocks, start=1):
-        try:
-            chart = ChartSpec.model_validate_json(block)
-        except ValidationError:
-            skipped_chart = True
+def extract_validated_charts(
+    content: str,
+) -> tuple[str, list[dict[str, Any]], int]:
+    """Return clean prose, validated chart JSON dicts, and count of invalid blocks."""
+    prose, blocks = split_chart_blocks(content)
+    validated: list[dict[str, Any]] = []
+    skipped = 0
+    for block in blocks:
+        if not block:
+            skipped += 1
             continue
-
-        chart_key = f"{key}-chart-{index}"
-        if inline:
-            render_chart(container, chart, chart_key)
-        elif container.button(
-            f"Afficher · {literal_label(chart.title)}", key=f"{chart_key}-button", width="stretch"
-        ):
-            show_chart(chart, chart_key)
-
-    if skipped_chart:
-        container.caption(
-            "Un graphique n’a pas pu être affiché. Les résultats rédigés restent disponibles dans la réponse."
-            if prose else "Le graphique n’a pas pu être affiché. Vous pouvez demander un tableau des résultats."
-        )
-        if messages_key:
-            container.button(
-                "Demander un tableau",
-                key=f"{key}-request-table",
-                on_click=stage_question,
-                args=(
-                    messages_key,
-                    f"Présente les résultats sous forme de tableau pour cette demande. {question}".strip(),
-                ),
-            )
+        try:
+            spec = ChartSpec.model_validate_json(block)
+            validated.append(spec.model_dump())
+        except ValidationError:
+            skipped += 1
+    return prose, validated, skipped

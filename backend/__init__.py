@@ -1,0 +1,1 @@
+"""ChatCapitalHumain FastAPI backend package."""

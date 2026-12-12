@@ -1,0 +1,121 @@
+import type { Language } from "@chatacadien/ui";
+
+export interface CapitalStrings {
+  title: string;
+  intro: string;
+  directMode: string;
+  reviewMode: string;
+  directHint: string;
+  reviewHint: string;
+  placeholder: string;
+  findQuestion: string;
+  searchPlaceholder: string;
+  allTopics: string;
+  questionNumberPlaceholder: string;
+  searchButton: string;
+  searching: string;
+  noSearchResults: string;
+  catalogTitle: string;
+  footerAttribution: string;
+  thinking: string;
+  retrieval: string;
+  writing: string;
+  responseEmpty: string;
+  responseFailed: string;
+  approveAction: string;
+  cancelAction: string;
+  reviewPrompt: string;
+  correctionPlaceholder: string;
+  sendCorrection: string;
+  similarQuestionsAction: string;
+  similarQuestionsPrompt: string;
+  chartDataLabel: string;
+  seriesLabel: string;
+  categoryLabel: string;
+  valueLabel: string;
+  missingValue: string;
+  statsSummary: (questions: number, schools: number, years: string) => string;
+}
+
+export const STRINGS: Record<Language, CapitalStrings> = {
+  fr: {
+    title: "Capital Humain",
+    intro:
+      "Analysez les enquêtes étudiantes acadiennes (2004–2019) menées auprès de sept écoles du Canada atlantique. Comparez les résultats par école, année, questionnaire ou sexe.",
+    directMode: "Réponse directe",
+    reviewMode: "Valider avant l’analyse",
+    directHint: "L’envoi lance l’analyse.",
+    reviewHint: "Vérifiez l’interprétation avant l’analyse.",
+    placeholder: "Posez une question sur l’enquête Capital Humain",
+    findQuestion: "Trouver une question",
+    searchPlaceholder: "Mots-clés ou question…",
+    allTopics: "Tous les thèmes",
+    questionNumberPlaceholder: "N° question (1–52)",
+    searchButton: "Rechercher",
+    searching: "Recherche…",
+    noSearchResults: "Aucune question trouvée pour cette recherche.",
+    catalogTitle: "Consulter le questionnaire (52)",
+    footerAttribution: "© R. Ghali et S. A. Selouani 2025.",
+    thinking: "Analyse de la demande…",
+    retrieval: "Interrogation de la base de données…",
+    writing: "Préparation des résultats…",
+    responseEmpty:
+      "Aucune réponse n’a été produite. Précisez la question, l’école ou la période.",
+    responseFailed:
+      "L’analyse n’a pas pu aboutir. Réessayez ou modifiez votre question.",
+    approveAction: "Lancer l’analyse",
+    cancelAction: "Annuler",
+    reviewPrompt: "Votre validation est attendue avant de lancer l’analyse.",
+    correctionPlaceholder: "Proposer une correction (ex. utiliser uniquement Q6)…",
+    sendCorrection: "Corriger",
+    similarQuestionsAction: "Questions similaires",
+    similarQuestionsPrompt:
+      "Rechercher des questions similaires qui pourraient répondre à ma demande.",
+    chartDataLabel: "Données du graphique",
+    seriesLabel: "Série",
+    categoryLabel: "Catégorie",
+    valueLabel: "Valeur",
+    missingValue: "Donnée manquante",
+    statsSummary: (q, s, y) => `${q} questions · ${s} écoles · ${y}`,
+  },
+  en: {
+    title: "Capital Humain",
+    intro:
+      "Analyze Acadian student surveys (2004–2019) across seven schools in Atlantic Canada. Compare aggregate results by school, year, questionnaire, or gender.",
+    directMode: "Direct answer",
+    reviewMode: "Review before analysis",
+    directHint: "Sending runs the analysis.",
+    reviewHint: "Review the interpretation before running SQL.",
+    placeholder: "Ask a question about the Capital Humain survey",
+    findQuestion: "Find a question",
+    searchPlaceholder: "Keywords or question…",
+    allTopics: "All topics",
+    questionNumberPlaceholder: "Question # (1–52)",
+    searchButton: "Search",
+    searching: "Searching…",
+    noSearchResults: "No matching survey questions found.",
+    catalogTitle: "Browse questionnaire (52)",
+    footerAttribution: "© R. Ghali and S. A. Selouani 2025.",
+    thinking: "Analyzing request…",
+    retrieval: "Querying survey database…",
+    writing: "Preparing results…",
+    responseEmpty:
+      "No response was produced. Try specifying the question, school, or year.",
+    responseFailed:
+      "The analysis could not finish. Retry or edit your question.",
+    approveAction: "Run analysis",
+    cancelAction: "Cancel",
+    reviewPrompt: "Your approval is needed before running the analysis.",
+    correctionPlaceholder: "Suggest a correction (e.g. use Q6 only)…",
+    sendCorrection: "Send correction",
+    similarQuestionsAction: "Similar questions",
+    similarQuestionsPrompt:
+      "Search for similar questions that could answer my request.",
+    chartDataLabel: "Chart data",
+    seriesLabel: "Series",
+    categoryLabel: "Category",
+    valueLabel: "Value",
+    missingValue: "Missing data",
+    statsSummary: (q, s, y) => `${q} questions · ${s} schools · ${y}`,
+  },
+};
