@@ -17,6 +17,7 @@ from typing_extensions import TypedDict
 
 from config import Config
 from utils.charts import CHART_INSTRUCTIONS
+from utils.chat_session import is_approval
 
 
 @st.cache_resource(show_spinner=False)
@@ -222,10 +223,11 @@ def route_after_analysis(state: DatabaseQueryState):
 def check_schema_formulate_instructions(state: DatabaseQueryState):
     """Create final query instructions based on the analysis and human feedback"""
 
-    human_analyst_feedback = state.get(
-        "human_analyst_feedback", "Not checked by human expert yet"
-    )
-    previous_query_proposal = state.get("query_proposal", None)
+    human_analyst_feedback = state.get("human_analyst_feedback") or ""
+    previous_query_proposal = state.get("query_proposal")
+    if previous_query_proposal and is_approval(human_analyst_feedback):
+        return {"query_proposal": previous_query_proposal.model_copy(update={"is_accepted_by_human_analyst": True})}
+
     if previous_query_proposal:
         reformulated_request = previous_query_proposal.user_request_after_feedback
     else:
@@ -263,12 +265,8 @@ IMPORTANT : Make sure to follow requested structure and NEVER use special charac
     3.  **Explication de la proposition :** Fournir une definition *courte et concise* en une seule phrase des fonctions SQL à utiliser sur quelle colonne de quelle table seulement. 
     Note :     *   **Informations importantes sur les colonnes:** Column: summed_students_responses | Type: INTEGER | Description: Sum of students responses for a question thus the Function SUM not COUNT should be mostly used with this column, make sure to always include this explanation in your responses
 
-    4.  **Détermination du statut d'approbation :** Déterminer la valeur du champ `is_accepted_by_human_analyst` :
-        *   Si `human_analyst_feedback` est vide (première proposition) : `is_accepted_by_human_analyst = False`.
-        *   Si `human_analyst_feedback` contient des mots d'approbation (par exemple, "correct", "oui", "approuvé") :  `is_accepted_by_human_analyst = True`.
-        *   Si `human_analyst_feedback` contient des suggestions de modifications :
-            *   **Modifier** votre proposition en tenant compte du feedback.
-            *   `is_accepted_by_human_analyst = False`.
+    4.  **Validation :** Utiliser les commentaires pour préparer une nouvelle proposition.
+        *   Renseigner `is_accepted_by_human_analyst = False`. La validation est enregistrée par l'application.
 
     5.  **Mise à jour de la requête utilisateur :** Remplir le champ `user_request_after_feedback`.
         *   Si le feedback de l'expert humain a conduit à une modification de votre proposition, ajustez la valeur du champ `user_request_after_feedback` en conséquence.
@@ -279,7 +277,7 @@ IMPORTANT : Make sure to follow requested structure and NEVER use special charac
     structured_llm = structured_model(QueryProposal)
     query_proposal = structured_llm.invoke(system_message)
 
-    return {"query_proposal": query_proposal}
+    return {"query_proposal": query_proposal.model_copy(update={"is_accepted_by_human_analyst": False})}
 
 
 def route_after_feedback(state: DatabaseQueryState):

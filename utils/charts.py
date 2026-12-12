@@ -1,3 +1,4 @@
+import logging
 import re
 from collections import defaultdict
 from html import escape
@@ -12,6 +13,10 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
+
+from utils.chat_session import stage_question
+
+logger = logging.getLogger(__name__)
 
 MAX_CHARTS = 3
 MAX_CHART_CHARS = 32_000
@@ -229,7 +234,7 @@ def counts_on_hover(series: ChartSeries) -> list[str]:
     ]
 
 
-def render_chart(container, chart: ChartSpec, key: str):
+def plot_chart(container, chart: ChartSpec, key: str):
     import plotly.graph_objects as go
 
     layout: dict = dict(template="none", title=escape(chart.title))
@@ -310,26 +315,81 @@ def render_chart(container, chart: ChartSpec, key: str):
     container.plotly_chart(go.Figure(data=traces, layout=layout), key=key)
 
 
+def literal_label(value: str) -> str:
+    return re.sub(r"([\\`*_{\[\]<>])", r"\\\1", value)
+
+
+def chart_rows(chart: ChartSpec) -> list[dict[str, str]]:
+    has_counts = any(series.counts is not None for series in chart.series)
+    suffix = " %" if chart.value_format == "percent" else ""
+    rows = []
+    for series in chart.series:
+        for index, (category, value) in enumerate(zip(series.x, series.y)):
+            row = {
+                "Série": literal_label(series.name),
+                "Catégorie": literal_label(category) if isinstance(category, str) else str(category),
+                "Valeur": "Donnée manquante" if value is None else f"{value}{suffix}",
+            }
+            if has_counts:
+                counts = series.counts[index] if series.counts is not None else None
+                row["Numérateur"] = str(counts.numerator) if counts else "Non fourni"
+                row["Dénominateur"] = str(counts.denominator) if counts else "Non fourni"
+            rows.append(row)
+    return rows
+
+
+def render_chart(container, chart: ChartSpec, key: str):
+    table_label = f"Données · {literal_label(chart.title)}"
+    try:
+        plot_chart(container, chart, key)
+    except Exception as error:
+        logger.error("Chart rendering failed (%s)", type(error).__name__)
+        container.warning("Le graphique n’a pas pu être affiché. Consultez les valeurs dans le tableau.")
+        container.table(chart_rows(chart))
+    else:
+        container.expander(table_label).table(chart_rows(chart))
+
+
 @st.dialog("Graphique")
 def show_chart(chart: ChartSpec, key: str):
     render_chart(st, chart, key)
 
 
-def display_assistant_message(container, content: str, *, key: str, inline: bool):
+def display_assistant_message(
+    container, content: str, *, key: str, inline: bool, messages_key: str | None = None,
+    question: str = ""
+):
     prose, chart_blocks = split_chart_blocks(content)
     if prose:
         container.markdown(prose)
+    skipped_chart = False
     for index, block in enumerate(chart_blocks, start=1):
         try:
             chart = ChartSpec.model_validate_json(block)
         except ValidationError:
-            container.caption(f"Le graphique {index} n'a pas pu être affiché.")
+            skipped_chart = True
             continue
 
         chart_key = f"{key}-chart-{index}"
         if inline:
             render_chart(container, chart, chart_key)
         elif container.button(
-            f"Afficher le graphique {index}", key=f"{chart_key}-button", width="stretch"
+            f"Afficher · {literal_label(chart.title)}", key=f"{chart_key}-button", width="stretch"
         ):
             show_chart(chart, chart_key)
+
+    if skipped_chart:
+        container.caption(
+            "Un graphique n’a pas pu être affiché. Les résultats rédigés restent disponibles dans la réponse."
+            if prose else "Le graphique n’a pas pu être affiché. Vous pouvez demander un tableau des résultats."
+        )
+        if messages_key:
+            container.button(
+                "Demander un tableau",
+                key=f"{key}-request-table",
+                on_click=stage_question,
+                args=(
+                    messages_key,
+                    f"Présente les résultats sous forme de tableau pour cette demande. {question}".strip(),
+                ),
+            )

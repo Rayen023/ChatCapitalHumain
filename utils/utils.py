@@ -59,11 +59,8 @@ def format_response(query_proposal):
     if include_explanation:
         response_parts.append(explanation)
 
-    response_parts.append(f"User_request : {user_request_after_feedback}")
-    response_parts.append(f"Questions : \n{questions_str}")
-    response_parts.append(
-        "\n\n 💡 NOTE : Veuillez valider si les étapes suggérées sont correctes en répondant par **OUI** ou **CORRECT**, sinon, veuillez indiquer les **modifications/suggestions** pour les étapes alternatives."
-    )
+    response_parts.append(f"**Interprétation proposée**\n\n{user_request_after_feedback}")
+    response_parts.append(f"**Questions du sondage**\n\n{questions_str}")
 
     return "\n\n".join(response_parts)
 
@@ -172,11 +169,12 @@ def format_questions_list(questions_list: List[Dict[str, Any]]) -> List[str]:
         List of formatted question strings
     """
     formatted_questions = []
+    field_labels = {"question_text": "Libellé", "response_options": "Réponses retenues"}
     for i, question in enumerate(questions_list, 1):
         lines = [f"Question {i}:"]
         for key, value in question.items():
             # Skip any field containing "id" if needed
             if "id" not in key.lower():
-                lines.append(f"  - {key}: {value}")
+                lines.append(f"  - {field_labels.get(key, key)} : {value}")
         formatted_questions.append("\n".join(lines))
     return formatted_questions

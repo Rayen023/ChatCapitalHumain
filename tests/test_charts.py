@@ -1,9 +1,10 @@
 import json
 import unittest
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from pydantic import ValidationError
+from streamlit.testing.v1 import AppTest
 
 from utils.charts import (
     MAX_CHART_CHARS,
@@ -195,17 +196,19 @@ class ChartTests(unittest.TestCase):
                 ChartSpec.model_validate_json(json.dumps(data | {"series": [series]}))
 
     def test_dialog_only_opens_on_click(self):
-        container = Mock()
-        container.button.side_effect = [False, True]
         content = chart_block(chart_data())
-        with patch("utils.charts.show_chart") as show_chart:
-            display_assistant_message(container, content, key="multi-2", inline=False)
-            show_chart.assert_not_called()
-            display_assistant_message(container, content, key="multi-2", inline=False)
+        app = AppTest.from_string(
+            "import streamlit as st\n"
+            "from utils.charts import display_assistant_message\n"
+            f"display_assistant_message(st, {content!r}, key='message', inline=False)\n"
+        ).run()
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.get("plotly_chart")), 0)
 
-        show_chart.assert_called_once()
-        chart, key = show_chart.call_args.args
-        self.assertEqual(chart.type, "bar")
-        self.assertEqual(key, "multi-2-chart-1")
-        self.assertEqual(container.button.call_args_list[0], container.button.call_args_list[1])
-        container.plotly_chart.assert_not_called()
+        app.button[0].click().run()
+
+        self.assertFalse(app.exception)
+        charts = app.get("plotly_chart")
+        self.assertEqual(len(charts), 1)
+        figure = json.loads(charts[0].proto.spec)
+        self.assertEqual(figure["layout"]["title"]["text"], "Réponses par école")

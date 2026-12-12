@@ -17,12 +17,16 @@ from utils.charts import (
     display_assistant_message,
     split_chart_blocks,
 )
+from utils.chat_session import (
+    DIRECT_CHAT,
+    LEGACY_WELCOME,
+    stage_question,
+)
 from utils.database import save_chat_logs
 from utils.utils import logger
 
 APP_ICON_PATH = "images/deer.png"
 USER_AVATAR_PATH = "images/avataruser.png"
-WELCOME_MESSAGE = "Comment puis-je vous aider ? | How can I help you ?"
 SCHEMA_TEMPLATE_PATH = os.path.join("utils", "schema_template.txt")
 DEBUGGING = Config.is_debugging()
 
@@ -156,10 +160,11 @@ def invoke_agent():
     history.append(AIMessage(content=last_message.text, id=last_message.id))
     preview.empty()
     display_assistant_message(
-        assistant, last_message.text, key=f"single-{len(history) - 1}", inline=True
+        assistant, last_message.text, key=f"single-{len(history) - 1}", inline=True, messages_key=DIRECT_CHAT,
+        question=history[-2].text,
     )
     if not DEBUGGING and st.user.get("email"):
-        save_chat_logs("single_messages")
+        save_chat_logs(DIRECT_CHAT)
 
 
 def retry_last_question():
@@ -182,34 +187,37 @@ def on_model_change():
     st.session_state.sa_selected_model = st.session_state.model_selector
 
 
-# Restore the sidebar elements to ensure they display properly
-st.sidebar.title("ChatCapitalHumain")
+with st.sidebar.expander("Options avancées"):
+    st.selectbox(
+        "Modèle de réponse",
+        options=available_models,
+        format_func=lambda model: model.split("/")[-1].replace("-", " ").title(),
+        index=available_models.index(st.session_state.sa_selected_model),
+        key="model_selector",
+        on_change=on_model_change,
+    )
+    st.caption(st.session_state.sa_selected_model)
 
-# Add a selectbox to the sidebar for model selection
-st.sidebar.selectbox(
-    "Select Model",
-    options=available_models,
-    index=available_models.index(st.session_state.sa_selected_model),
-    key="model_selector",
-    on_change=on_model_change,
-)
 
-
-@st.fragment
 def display_message_history():
+    history_question = ""
     for index, message in enumerate(st.session_state["single_messages"]):
         if isinstance(message, AIMessage):
+            if index == 0 and message.text == LEGACY_WELCOME:
+                continue
             container = st.chat_message("assistant", avatar=APP_ICON_PATH)
             display_assistant_message(
-                container, message.text, key=f"single-{index}", inline=True
+                container, message.text, key=f"single-{index}", inline=True, messages_key=DIRECT_CHAT,
+                question=history_question,
             )
         elif isinstance(message, HumanMessage):
+            history_question = message.text
             st.chat_message("user", avatar=USER_AVATAR_PATH).write(message.content)
 
 
+user_message = st.session_state.pop("survey_prompt", None)
 display_message_history()
 
-user_message = st.chat_input("Message ChatCapitalHumain...")
 if user_message:
     st.chat_message("user", avatar=USER_AVATAR_PATH).write(user_message)
     st.session_state["single_messages"].append(HumanMessage(content=user_message))
@@ -221,5 +229,11 @@ if st.session_state["single_messages"] and isinstance(
     if not st.session_state.get("single_response_failed"):
         invoke_agent()
     if st.session_state.get("single_response_failed"):
-        st.warning("La réponse n'a pas pu être générée. Veuillez réessayer.")
-        st.button("Réessayer", on_click=retry_last_question)
+        st.warning("L’analyse n’a pas abouti. Votre question est toujours dans la conversation.")
+        retry, edit = st.columns(2)
+        retry.button("Relancer l’analyse", on_click=retry_last_question)
+        edit.button(
+            "Modifier la question",
+            on_click=stage_question,
+            args=(DIRECT_CHAT, st.session_state[DIRECT_CHAT][-1].text),
+        )

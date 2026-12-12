@@ -116,75 +116,49 @@ def show_schema_in_sidebar():
             )
 
 
-def show_questions_in_sidebar():
+QUESTION_TOPICS = {
+    1: "Parcours scolaire et projets",
+    2: "Profil sociodémographique",
+    3: "Études postsecondaires",
+    4: "Marché du travail",
+    5: "Recherche d’emploi",
+}
 
-    st.sidebar.subheader("Questions aux étudiants")
-
-    # Q1
-    with st.sidebar.expander(
-        "Q1: Dans quelle province canadienne ou ailleurs avez-vous étudié ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write(
-            """[
+SURVEY_QUESTIONS = (
+    (3, "Q1: Dans quelle province canadienne ou ailleurs avez-vous étudié ?",
+        """[
     '(Angleterre)', '(Québec)', '(Manitoba)', '(Non répondu)',
     '(Alberta)', '(Saskatchewan)', '(Colombie-Britannique)',
     '(Ontario)', '(France)', '(Île-du-Prince-Édouard)',
     '(Nouveau-Brunswick)', '(Nouvelle-Écosse)', '(Terre-Neuve)'
-    ]"""
-        )
-
-    # Q2
-    with st.sidebar.expander(
-        "Q2: Durant vos études quelles étaient vos sources de financement ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (3, "Q2: Durant vos études quelles étaient vos sources de financement ?",
+        """[
     'Bourse étudiants', 'Prêts étudiant', 'Économie personnelle', 'Travail à temps partiel',
     "Plan enregistré d'épargne-études", 'Autre', 'Travail à temps plein',
     'Prêts/bourse étudiant', 'Bourse étudiante', "Programme d'aide fédéral",
     'Travaillle à temps plein', "Plan enregistré d'épargnes-études",
     "Programme d'aide provincial", 'Travaille à temps partiel', 'Non répondu', 'Contribution des parents'
-    ]"""
-        )
-
-    # Q3
-    with st.sidebar.expander(
-        "Q3: Seriez-vous intéressé/e à faire un retour aux études ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write(
-            "['Non', 'Ne sais pas', 'Présentement aux études', 'Non répondu', 'Oui']"
-        )
-
-    # Q4
-    with st.sidebar.expander(
-        "Q4: Existe-t-il des obstacles qui vous empêchent de poursuivre des études ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write("['Non répondu', 'Non', 'Oui']")
-
-    # Q5
-    with st.sidebar.expander(
-        "Q5: Seriez-vous intéressé/e à recevoir de l'information pour vous aider dans la poursuite de vos études ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write("['Non répondu', 'Non', 'Oui']")
-
-    # Q6
-    with st.sidebar.expander(
-        "Q6: Dans quel type d'institution avez-vous étudié ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write("['Universitaire', 'Non répondu', 'Collégial', 'École privée']")
-
-    # Q7
-    with st.sidebar.expander(
-        "Q7: Quel était votre régime d'études ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write("['Temps plein', 'Non répondu', 'Temps partiel']")
-
-    # Q8
-    with st.sidebar.expander(
-        "Q8: Quel était le niveau de votre programme d'études ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (3, "Q3: Seriez-vous intéressé/e à faire un retour aux études ?",
+        "['Non', 'Ne sais pas', 'Présentement aux études', 'Non répondu', 'Oui']",
+    ),
+    (3, "Q4: Existe-t-il des obstacles qui vous empêchent de poursuivre des études ?",
+        "['Non répondu', 'Non', 'Oui']",
+    ),
+    (3, "Q5: Seriez-vous intéressé/e à recevoir de l'information pour vous aider dans la poursuite de vos études ?",
+        "['Non répondu', 'Non', 'Oui']",
+    ),
+    (3, "Q6: Dans quel type d'institution avez-vous étudié ?",
+        "['Universitaire', 'Non répondu', 'Collégial', 'École privée']",
+    ),
+    (3, "Q7: Quel était votre régime d'études ?",
+        "['Temps plein', 'Non répondu', 'Temps partiel']",
+    ),
+    (3, "Q8: Quel était le niveau de votre programme d'études ?",
+        """[
     'Troisième cycle ( doctorat )',
     'Deuxième cycle ( maîtrise )',
     'Premier cycle universitaire( bacc., certificat)',
@@ -192,15 +166,10 @@ def show_questions_in_sidebar():
     'Cours préparatoire ( 13e année )',
     'Sciences de la santé',
     'Non répondu'
-    ]"""
-        )
-
-    # Q9
-    with st.sidebar.expander(
-        "Q9: Dans quel domaine d'études étiez-vous inscrit/e ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (3, "Q9: Dans quel domaine d'études étiez-vous inscrit/e ?",
+        """[
     'Mathématiques, informatique et sciences physiques',
     'Professions de la santé et technologies connexes',
     'Commerce, gestion et administration des affaires',
@@ -213,67 +182,41 @@ def show_questions_in_sidebar():
     'Sans spécialisation',
     'Non répondu',
     'Techniques et métiers des sciences appliquées'
-    ]"""
-        )
-
-    # Q10
-    with st.sidebar.expander(
-        "Q10: Avez-vous complété vos études ? (Type ID: 3, Type: ED- Éducation PostSecondaire)"
-    ):
-        st.write("['Non répondu', 'Non', 'Oui']")
-
-    # Q11
-    with st.sidebar.expander(
-        "Q11: Dans quelle province canadienne ou autre pays travaillez-vous ? (Type ID: 4, Type: MT- Marché du travail)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (3, "Q10: Avez-vous complété vos études ?",
+        "['Non répondu', 'Non', 'Oui']",
+    ),
+    (4, "Q11: Dans quelle province canadienne ou autre pays travaillez-vous ?",
+        """[
     '(Angleterre)', '(Québec)', '(Manitoba)', '(Non répondu)', '(Territoires-du-Nord-Ouest)',
     '(Alberta)', '(Saskatchewan)', '(Colombie-Britannique)', '(Nunavut)', '(Ontario)',
     '(France)', '(Île-du-Prince-Édouard)', '(Nouveau-Brunswick)', '(Suisse)', '(Nouvelle-Écosse)',
     '(Terre-Neuve)'
-    ]"""
-        )
-
-    # Q12
-    with st.sidebar.expander(
-        "Q12: Envisagez-vous de changer d'emploi dans la prochaine année ? (Type ID: 4, Type: MT- Marché du travail)"
-    ):
-        st.write("['Non répondu', 'Non', 'Oui']")
-
-    # Q13
-    with st.sidebar.expander(
-        "Q13: Quelle est la principale raison pour laquelle vous envisagez de changer d'emploi ? (Type ID: 4, Type: MT- Marché du travail)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (4, "Q12: Envisagez-vous de changer d'emploi dans la prochaine année ?",
+        "['Non répondu', 'Non', 'Oui']",
+    ),
+    (4, "Q13: Quelle est la principale raison pour laquelle vous envisagez de changer d'emploi ?",
+        """[
     "Je veux travailler plus près de chez moi",
     "J'ai besoin d'un changement",
     "Mon travail actuel ne correspond pas à mon expérience et à ma formation",
     "Je travaille à temps plein et je préférerais travailler à temps partiel",
     "Je recherche la sécurité d'emploi",
     "Je désire retourner aux études"
-    ]"""
-        )
-
-    # Q14
-    with st.sidebar.expander(
-        "Q14: Dans quelle région de la province travaillez-vous ? (Type ID: 4, Type: MT- Marché du travail)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (4, "Q14: Dans quelle région de la province travaillez-vous ?",
+        """[
     'Nord-Est', 'Ouest', 'Nord', 'Nord-Ouest', 'Sud', 'Autre',
     'Centre', 'Est', 'Non Répondu', 'Sud-Est', 'Non répondu',
     'Sud-Ouest', 'non répondu'
-    ]"""
-        )
-
-    # Q15
-    with st.sidebar.expander(
-        "Q15: Dans quelle catégorie de profession ou métier travaillez-vous ? (Type ID: 4, Type: MT- Marché du travail)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (4, "Q15: Dans quelle catégorie de profession ou métier travaillez-vous ?",
+        """[
     'Commerce de détail',
     'Arts, spectacles et loisirs',
     'Fabrication',
@@ -295,15 +238,10 @@ def show_questions_in_sidebar():
     'Services immobiliers, service de location',
     'Construction',
     'Administration publiques'
-    ]"""
-        )
-
-    # Q16
-    with st.sidebar.expander(
-        "Q16: Indiquez les deux cours que vous avez les plus appréciés durant votre secondaire (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q16: Indiquez les deux cours que vous avez les plus appréciés durant votre secondaire",
+        """[
     '46. Sciences familiales', "45. Sc. De l'environnement", '52. Technologie', '18. Droit',
     '22. Éducation coopérative', '36. IPEJ', '49. Sciences sociales', '10. Biologie', '29. Français',
     '39. Mécanique des moteurs', "35. Intro. Science de l'info.", '48. Sciences humaines',
@@ -316,46 +254,26 @@ def show_questions_in_sidebar():
     '7. Arts Industriels', '34. Initiation au travail', '41. Musique', '25. Électronique', '24. Électricité', '31. Histoire',
     '32. Informatique', '38. Mathématiques', '8. Arts visuels', '16. Dessin industriel', '4. Allemand',
     '21. Éducation aux valeur', '23. Éducation physique'
-    ]"""
-        )
-
-    # Q17
-    with st.sidebar.expander(
-        "Q17: Sur le plan de vos relations avec les autres élèves, êtes-vous satisfait/e de votre séjour au secondaire ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['Satisfait/e', 'Très insatisfait/e', 'Insatisfait/e', 'Non répondu', 'Très satisfait/e']"
-        )
-
-    # Q18
-    with st.sidebar.expander(
-        "Q18: Sur le plan de vos relations avec le personnel de l'école, êtes-vous satisfait/e de votre séjour au secondaire ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['Satisfait/e', 'Très insatisfait/e', 'Insatisfait/e', 'Non répondu', 'Très satisfait/e']"
-        )
-
-    # Q19
-    with st.sidebar.expander(
-        "Q19: Que prévoyez-vous faire en septembre prochain ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q17: Sur le plan de vos relations avec les autres élèves, êtes-vous satisfait/e de votre séjour au secondaire ?",
+        "['Satisfait/e', 'Très insatisfait/e', 'Insatisfait/e', 'Non répondu', 'Très satisfait/e']",
+    ),
+    (1, "Q18: Sur le plan de vos relations avec le personnel de l'école, êtes-vous satisfait/e de votre séjour au secondaire ?",
+        "['Satisfait/e', 'Très insatisfait/e', 'Insatisfait/e', 'Non répondu', 'Très satisfait/e']",
+    ),
+    (1, "Q19: Que prévoyez-vous faire en septembre prochain ?",
+        """[
     'Marché du travail', 'Année sabbatique ', 'Programmes jeunesse', 'Ligne de hockey',
     'Formation professionnelle ', 'Retours aux études secondaires', 'Voyage pour Missionnaire ',
     'Cégep ', 'Études collégiales ', 'Ne sais pas ', 'Non répondu', 'Voyager ', 'Études universitaires',
     'Écoles des pêches ', 'Indécis du domaine souhaiter ', 'Programme jeunesse',
     'Cours se donne seulement aux 2 ans ', 'Pas assez de bonnes notes', 'Cours par correspondance ',
     'Armée'
-    ]"""
-        )
-
-    # Q20
-    with st.sidebar.expander(
-        "Q20: Indiquez dans quel domaine vous avez l'intention de poursuivre vos études postsecondaires ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q20: Indiquez dans quel domaine vous avez l'intention de poursuivre vos études postsecondaires ?",
+        """[
     'Mathématiques, informatique et sciences physiques',
     'Sciences agricoles et biologiques et services de la nutrition et de l&rsquo;alimentation',
     'Professions de la santé et technologies connexes',
@@ -368,29 +286,16 @@ def show_questions_in_sidebar():
     'Sans spécialisation',
     'Non répondu',
     'Techniques et métiers des sciences appliquées'
-    ]"""
-        )
-
-    # Q21
-    with st.sidebar.expander(
-        "Q21: Est-ce que les services d'orientation que vous avez utilisés ont répondu à vos besoins ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['Pas utilisés', 'Peu', 'Bien', 'Pas du tout', 'Très bien', 'Non répondu']"
-        )
-
-    # Q22
-    with st.sidebar.expander(
-        "Q22: À la fin de vos études postsecondaires, si vous aviez une offre d'emploi dans la Péninsule acadienne, est-ce que vous l'accepteriez ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write("['Non', 'Non répondu', 'Je ne sais pas', 'Oui']")
-
-    # Q23
-    with st.sidebar.expander(
-        "Q23: Lorsque vous aurez terminé vos études postsecondaires, indiquez où vous prévoyez travailler ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q21: Est-ce que les services d'orientation que vous avez utilisés ont répondu à vos besoins ?",
+        "['Pas utilisés', 'Peu', 'Bien', 'Pas du tout', 'Très bien', 'Non répondu']",
+    ),
+    (1, "Q22: À la fin de vos études postsecondaires, si vous aviez une offre d'emploi dans la Péninsule acadienne, est-ce que vous l'accepteriez ?",
+        "['Non', 'Non répondu', 'Je ne sais pas', 'Oui']",
+    ),
+    (1, "Q23: Lorsque vous aurez terminé vos études postsecondaires, indiquez où vous prévoyez travailler ?",
+        """[
     '4. Charlotte (N.-B.)', '19. Nouvelle-Écosse', '20. Ontario', '26. Yukon', '35. Canada',
     '17. IPE', '31. Autre', '11. Restigouche (N.-B.)', '24. Alberta', '27. Territoire du Nord-Ouest',
     '16. York (N.-B.)', '33. Autre(s) province(s)', '23. Saskatchewan', '6. Kent (N.-B.)',
@@ -399,15 +304,10 @@ def show_questions_in_sidebar():
     '7. Kings (N.-B.)', '30. Angleterre', '29. France', '8. Madawaska (N.-B.)', '14. Victoria (N.-B.)',
     '28. État-Unis', '13. Saint-Jean (N.-B.)', '22. Manitoba', '5. Gloucester (N.-B.)', '15 Westorland (N.-B.)',
     '34. Autre(s) pays', '25. Colombie-Britanique'
-    ]"""
-        )
-
-    # Q24
-    with st.sidebar.expander(
-        "Q24: Indiquez le nom de l'institution que vous pensez fréquenter l'an prochain ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q24: Indiquez le nom de l'institution que vous pensez fréquenter l'an prochain ?",
+        """[
     'Université de Sherbrooke', 'University Mount Allison', 'Notre-Dame-de-Foy', 'Université Western',
     'Recording Arts Canada', 'Oulton College', 'CITÉ COLLÉGIALE', 'Eastern College', 'MEDES Institutes',
     'SALON CAROUSSEL', 'Université de Moncton - campus Moncton', 'NDI', 'Université Laval',
@@ -439,160 +339,83 @@ def show_questions_in_sidebar():
     'Université de Dalhousie', 'NBCC', 'Université libre de Bruxelles', 'Medavie HealtEd',
     'Complexe Capital Hélicoptère', 'NBCC Monction', 'Bathurst Hair academy', 'Collège Merici', 'UNB',
     'Cégep de Rimouski'
-    ]"""
-        )
-
-    # Q25
-    with st.sidebar.expander(
-        "Q25: Durant vos études postsecondaires, quelles seront vos sources de financement ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q25: Durant vos études postsecondaires, quelles seront vos sources de financement ?",
+        """[
     '3. Contribution des parents', '2. Bourses étudiantes', '4. Économie personnelle',
     '1. Prêt étudiant', '5. Travail à temps partiel', '6. Autre'
-    ]"""
-        )
-
-    # Q26
-    with st.sidebar.expander(
-        "Q26: Quel moyen de transport local pensez-vous utiliser le plus régulièrement pendant votre première année d'études ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q26: Quel moyen de transport local pensez-vous utiliser le plus régulièrement pendant votre première année d'études ?",
+        """[
     '11. Covoiturage', '10. Taxi', '7. Voiture frère/sœur',
     '3. Voiture de mes parents', '1. À pied', '8. Transport en commun',
     '2. Ma propre voiture/motocyclette', '6. Métro', '5. Autobus', '12. Autre',
     '9. Bicyclette', '6. Autre', "4. Voiture d'un ami/e ami/e"
-    ]"""
-        )
-
-    # Q27
-    with st.sidebar.expander(
-        "Q27: Quelle est la raison pour laquelle vous ne prévoyez pas poursuivre des études postsecondaire ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q27: Quelle est la raison pour laquelle vous ne prévoyez pas poursuivre des études postsecondaire ?",
+        """[
     'Accès au marché du travail', 'Peur de ne pas réussir', 'Cours non disponible',
     'Aucune idée du domaine à choisir', 'Manque d’intérêt pour les études/formation',
     'Je travaille ou prévois travailler', 'Autre', 'Prendre un an', 'Armée', 'Problèmes monétaires',
     'Non répondu'
-    ]"""
-        )
-
-    # Q28
-    with st.sidebar.expander(
-        "Q28: Depuis septembre dernier, avez-vous occupé un emploi rénuméré ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q28: Depuis septembre dernier, avez-vous occupé un emploi rénuméré ?",
+        """[
     '5. Autres', '1. Non', "4. à l'occasion (ex. 1-2 fois par semaine)",
     '2. Temps partiel fin de semaine', '3. Temps partiel à la semaine'
-    ]"""
-        )
-
-    # Q29
-    with st.sidebar.expander(
-        "Q29: Est-ce que le fait de terminer votre 12e année est important pour vous ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['Important', 'Peu important', 'Pas du tout important', 'Très important', 'Non répondu']"
-        )
-
-    # Q30
-    with st.sidebar.expander(
-        "Q30: En général, quels sont vos résultats scolaires en 10e 11e et 12e année ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['de 81 % à 94 %', 'de 56 % à 65 %', 'de 95 % à 100 %', 'moins de 55 %', 'de 66 % à 80 %', 'Non répondu']"
-        )
-
-    # Q31
-    with st.sidebar.expander(
-        "Q31: En général, vos cours sont de quel niveau scolaire ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['Adaptation scolaire', 'PCE', 'Régulier', 'Compétences essentielles', 'Choix', 'Non répondu', 'Modifié']"
-        )
-
-    # Q32
-    with st.sidebar.expander(
-        "Q32: En général, êtes-vous satisfait/e de vos résultats scolaires ? (Type ID: 1, Type: Questions Générales)"
-    ):
-        st.write(
-            "['Satisfait/e', 'Très insatisfait/e', 'Insatisfait/e', 'Non répondu', 'Très satisfait/e']"
-        )
-
-    # Q33
-    with st.sidebar.expander(
-        "Q33: Présentement êtes-vous en attente ou à la recherche d'emploi ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (1, "Q29: Est-ce que le fait de terminer votre 12e année est important pour vous ?",
+        "['Important', 'Peu important', 'Pas du tout important', 'Très important', 'Non répondu']",
+    ),
+    (1, "Q30: En général, quels sont vos résultats scolaires en 10e 11e et 12e année ?",
+        "['de 81 % à 94 %', 'de 56 % à 65 %', 'de 95 % à 100 %', 'moins de 55 %', 'de 66 % à 80 %', 'Non répondu']",
+    ),
+    (1, "Q31: En général, vos cours sont de quel niveau scolaire ?",
+        "['Adaptation scolaire', 'PCE', 'Régulier', 'Compétences essentielles', 'Choix', 'Non répondu', 'Modifié']",
+    ),
+    (1, "Q32: En général, êtes-vous satisfait/e de vos résultats scolaires ?",
+        "['Satisfait/e', 'Très insatisfait/e', 'Insatisfait/e', 'Non répondu', 'Très satisfait/e']",
+    ),
+    (5, "Q33: Présentement êtes-vous en attente ou à la recherche d'emploi ?",
+        """[
     "Recherche d'emploi", 'Non', "Attente d'emploi", 'Non répondu', 'Oui'
-    ]"""
-        )
-
-    # Q34
-    with st.sidebar.expander(
-        "Q34: Au cours des 2 dernières années, combien d'employeurs avez-vous eus ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write("['Un', 'Aucun', 'Plus de deux', 'Non répondu', 'Deux']")
-
-    # Q35
-    with st.sidebar.expander(
-        "Q35: Au cours des deux dernières années, combien de mois d'expérience de travail avez-vous accumulés ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            "['Moins de 6 mois', '12 à 18 mois', '18 à 24 mois', '6 à 12 mois', 'Non répondu']"
-        )
-
-    # Q36
-    with st.sidebar.expander(
-        "Q36: Depuis combien de temps êtes-vous sans emploi ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            "['Moins de 6 mois', 'Plus de 2 ans', '1 à 2 ans', '6 à 12 mois', 'Non répondu']"
-        )
-
-    # Q37
-    with st.sidebar.expander(
-        "Q37: Quelle est la principale raison pour laquelle vous n'avez pas travaillé durant cette période ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (5, "Q34: Au cours des 2 dernières années, combien d'employeurs avez-vous eus ?",
+        "['Un', 'Aucun', 'Plus de deux', 'Non répondu', 'Deux']",
+    ),
+    (5, "Q35: Au cours des deux dernières années, combien de mois d'expérience de travail avez-vous accumulés ?",
+        "['Moins de 6 mois', '12 à 18 mois', '18 à 24 mois', '6 à 12 mois', 'Non répondu']",
+    ),
+    (5, "Q36: Depuis combien de temps êtes-vous sans emploi ?",
+        "['Moins de 6 mois', 'Plus de 2 ans', '1 à 2 ans', '6 à 12 mois', 'Non répondu']",
+    ),
+    (5, "Q37: Quelle est la principale raison pour laquelle vous n'avez pas travaillé durant cette période ?",
+        """[
     "Attente d'un rappel au travail après mise à pied", 'Invalidité', 'Accidenté',
     "Rémunération insuffisante pour quitter l'A-S ou A-E", 'Changement de propriétaire',
     'Chômage / travail saisonnier', 'Déménagement', 'Pas de voiture', 'Conflit de travail',
     'Incapacité de trouver un emploi lié à ma formation', 'Accouchement', "Attente du début d'un emploi",
     'Chômage de quelques semaines', 'Retour aux études', 'Responsabilité personnelles ou familiales',
     'Non répondu', 'Maladie'
-    ]"""
-        )
-
-    # Q38
-    with st.sidebar.expander(
-        "Q38: Seriez-vous intéressé/e par une expérience de travail dans votre communauté ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write("['Non répondu', 'Non', 'Oui']")
-
-    # Q39
-    with st.sidebar.expander(
-        "Q39: Seriez-vous intéressé à recevoir des l'information concernant une expérience de travail dans votre communauté ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write("['Non', 'Non répondu', 'Oui']")
-
-    # Q40
-    with st.sidebar.expander(
-        "Q40: Êtes-vous disponible pour travailler maintenant ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write("['Non', 'Non répondu', 'Oui']")
-
-    # Q41
-    with st.sidebar.expander(
-        "Q41: Quel type d'emploi recherchez-vous ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (5, "Q38: Seriez-vous intéressé/e par une expérience de travail dans votre communauté ?",
+        "['Non répondu', 'Non', 'Oui']",
+    ),
+    (5, "Q39: Seriez-vous intéressé à recevoir des l'information concernant une expérience de travail dans votre communauté ?",
+        "['Non', 'Non répondu', 'Oui']",
+    ),
+    (5, "Q40: Êtes-vous disponible pour travailler maintenant ?",
+        "['Non', 'Non répondu', 'Oui']",
+    ),
+    (5, "Q41: Quel type d'emploi recherchez-vous ?",
+        """[
     'Commerce de détail', 'Arts, spectacles et loisirs', 'Fabrication',
     'Services professionnels, scientifiques et technique',
     'Agriculture, forestierie, pêche et chasse',
@@ -604,102 +427,70 @@ def show_questions_in_sidebar():
     'Autre services (sauf administration publique)', "Services d'enseignement",
     'Soins de santé et assistance sociale', 'Extraction minière, extraction de pétrole et de gaz ',
     'Construction', 'Administration publiques'
-    ]"""
-        )
-
-    # Q42
-    with st.sidebar.expander(
-        "Q42: Dans quelle province canadienne ou autre pays aimeriez-vous travailler ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            "['Alberta', 'Saskatchewan', 'Autre', 'Colombie-Britanique', 'Ontario', 'Terre-Neuve', 'Nouveau-Brunswick', 'Québec', 'Non répondu', 'non répondu']"
-        )
-
-    # Q43
-    with st.sidebar.expander(
-        "Q43: Dans quelle région de la province aimeriez-vous travailler ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write(
-            "['Nord-Est', 'Saskatchewan', 'Nord', 'Sud-ESt', 'Nord-Ouest', 'Sud', 'Colombie-Britannique', 'Autre', 'Terre-Neuve', 'Nouveau-Brunswick', 'Sud-Est', 'Non répondu', 'Sud-Ouest']"
-        )
-
-    # Q44
-    with st.sidebar.expander(
-        "Q44: Avez-vous eu un emploi au cours des 2 dernières années ? (Type ID: 5, Type: RE-Attente d'emploi / Recherche d'emploi / Sans emploi)"
-    ):
-        st.write("['Non répondu', 'Non', 'Oui']")
-
-    # Q45
-    with st.sidebar.expander(
-        "Q45: Depuis combien d'années demeurez-vous à l'extérieur de la Péninsule acadienne ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write(
-            "['moins d\\'un an', 'Deux ans', 'Un an', 'Trois ans', 'Plus de quatre', 'Non répondu', 'Quatre ans']"
-        )
-
-    # Q46
-    with st.sidebar.expander(
-        "Q46: Pour quelle raison avez-vous quitté la Péninsule acadienne ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write("['Travail', 'Non répondu', 'Étude', 'Autre']")
-
-    # Q47
-    with st.sidebar.expander(
-        "Q47: Avez-vous l'intention de vous établir dans la Péninsule acadienne au cours des cinq prochaines années ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write("['Non répondu', 'Non', 'Ne sais pas', 'Oui']")
-
-    # Q48
-    with st.sidebar.expander(
-        "Q48: Quel est votre niveau d'éducation le plus élevé ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (5, "Q42: Dans quelle province canadienne ou autre pays aimeriez-vous travailler ?",
+        "['Alberta', 'Saskatchewan', 'Autre', 'Colombie-Britanique', 'Ontario', 'Terre-Neuve', 'Nouveau-Brunswick', 'Québec', 'Non répondu', 'non répondu']",
+    ),
+    (5, "Q43: Dans quelle région de la province aimeriez-vous travailler ?",
+        "['Nord-Est', 'Saskatchewan', 'Nord', 'Sud-ESt', 'Nord-Ouest', 'Sud', 'Colombie-Britannique', 'Autre', 'Terre-Neuve', 'Nouveau-Brunswick', 'Sud-Est', 'Non répondu', 'Sud-Ouest']",
+    ),
+    (5, "Q44: Avez-vous eu un emploi au cours des 2 dernières années ?",
+        "['Non répondu', 'Non', 'Oui']",
+    ),
+    (2, "Q45: Depuis combien d'années demeurez-vous à l'extérieur de la Péninsule acadienne ?",
+        "['moins d\\'un an', 'Deux ans', 'Un an', 'Trois ans', 'Plus de quatre', 'Non répondu', 'Quatre ans']",
+    ),
+    (2, "Q46: Pour quelle raison avez-vous quitté la Péninsule acadienne ?",
+        "['Travail', 'Non répondu', 'Étude', 'Autre']",
+    ),
+    (2, "Q47: Avez-vous l'intention de vous établir dans la Péninsule acadienne au cours des cinq prochaines années ?",
+        "['Non répondu', 'Non', 'Ne sais pas', 'Oui']",
+    ),
+    (2, "Q48: Quel est votre niveau d'éducation le plus élevé ?",
+        """[
     'Formation personnelle', 'Secondaire (12 ième année)', 'Secondaire', 'Secondaire non-complété',
     'DEG non-complété', 'Universitaire (baccalauréat)', 'non répondu', 'Formation professionnelle',
     'Universitaire (Doctorat)', 'Non répondu', 'Collégial', 'Universitaire (Maîtrise)',
     'DESPA complété', 'DESPA non complété', 'Universitaire (Baccalauréat)', 'DESPA Complété',
     'DEG complété', 'Secondaire (12 ième complété)', 'Autre'
-    ]"""
-        )
-
-    # Q49
-    with st.sidebar.expander(
-        "Q49: Que consirérez-vous comme étant votre principale occupation en ce moment ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write(
-            """[
+    ]""",
+    ),
+    (2, "Q49: Que consirérez-vous comme étant votre principale occupation en ce moment ?",
+        """[
     "Recherche d'emploi / sans emploi", 'Termine mes études secondaires', 'Études universitaires',
     'Formation professionnelle ', 'Retours aux études secondaires', "Recherche d'emploi",
     "Recherche d'emploi / Sans emploi", 'Autre', 'Marché du travail', 'Armée', 'Programme jeunesse',
     'Non répondu', 'Termine mes études postsecondaires', 'non répondu'
-    ]"""
-        )
-
-    # Q50
-    with st.sidebar.expander(
-        "Q50: Quel est votre état civil présentement ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write(
-            "['Divorcé/e', 'Veuf / veuve', 'Célibataire', 'Marié/e', 'Conjoint/e de fait', 'Séparé/e', 'Non répondu']"
-        )
-
-    # Q51
-    with st.sidebar.expander(
-        "Q51: De quelle localité de la Péninsule acadienne êtes-vous originaire ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write(
-            """A very long list of localities (over 300 entries), including:
+    ]""",
+    ),
+    (2, "Q50: Quel est votre état civil présentement ?",
+        "['Divorcé/e', 'Veuf / veuve', 'Célibataire', 'Marié/e', 'Conjoint/e de fait', 'Séparé/e', 'Non répondu']",
+    ),
+    (2, "Q51: De quelle localité de la Péninsule acadienne êtes-vous originaire ?",
+        """A very long list of localities (over 300 entries), including:
     'AIRDRIE', 'ROBICHAUD SETTLEMENT', 'POINTE-A-BOULEAU', 'ANSE-BLEUE', 'Granby', ... 'BELLEDUNE', ... 'BATHURST', ...
     'NON RÉPONDU', 'Quispamsis', ... 'MONCTON', ... 'BELLEDUNE', 'SAINT-SAUVEUR', ... etc.
     (Refer to original data for the complete list.)
-    """
-        )
+    """,
+    ),
+    (2, "Q52: Où demeurez-vous présentement ?",
+        "['Péninsule acadienne', 'Ailleurs au N.-B.', 'Ailleurs au Canada', 'Dans un autre pays', 'Non répondu']",
+    ),
+)
 
-    # Q52
-    with st.sidebar.expander(
-        "Q52: Où demeurez-vous présentement ? (Type ID: 2, Type: SD-Renseignements Socio-Démographiques)"
-    ):
-        st.write(
-            "['Péninsule acadienne', 'Ailleurs au N.-B.', 'Ailleurs au Canada', 'Dans un autre pays', 'Non répondu']"
-        )
+
+def show_questions_in_sidebar():
+    codebook = st.expander("Consulter le questionnaire", key="survey_codebook", on_change="rerun")
+    if codebook.open:
+        with codebook:
+            topic = st.selectbox(
+                "Thème du questionnaire",
+                options=list(QUESTION_TOPICS),
+                format_func=lambda value: QUESTION_TOPICS[value],
+            )
+            choices = {question: options for group, question, options in SURVEY_QUESTIONS if group == topic}
+            question = st.selectbox("Question", list(choices))
+            if question:
+                st.write("**Réponses possibles**")
+                st.text(choices[question].strip())

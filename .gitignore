@@ -159,3 +159,9 @@ cython_debug/
 
 # Private search snapshots
 /.local-indexes/
+
+# Local Impeccable context
+/PRODUCT.md
+/.impeccable/config.json
+/.scratch/
+

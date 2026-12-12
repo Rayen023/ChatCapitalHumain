@@ -1,141 +1,160 @@
 import asyncio
-import uuid
+from datetime import datetime
 
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 
-from utils.connection import (  # Ensure _background_loop is exported
-    _background_loop,
-    collection,
+from utils.chat_session import (
+    REVIEW_CHAT,
+    proposed_request,
+    replace_chat,
+    save_status,
+    thread_key,
 )
+from utils.connection import _background_loop, collection
 from utils.utils import logger
 
-WELCOME_MESSAGE = "Comment puis-je vous aider ? | How can I help you ?"
 
-
-def reset_chat_history():
-    """Reset chat history to initial state and create a new thread_id."""
-    st.session_state["messages"] = [AIMessage(content=WELCOME_MESSAGE)]
-    st.session_state["thread_id"] = str(uuid.uuid4())
-
-
-def dict_to_message(d):
-    """Convert a dict (with role and content) back into a message object."""
-    if d.get("role") == "assistant":
-        return AIMessage(content=d.get("content", ""))
-    elif d.get("role") == "human":
-        return HumanMessage(content=d.get("content", ""))
+def dict_to_message(data):
+    content = data.get("content", "")
+    if data.get("role") == "assistant":
+        return AIMessage(content=content)
+    if data.get("role") == "human":
+        return HumanMessage(content=content)
     return None
 
 
-# --- Asynchronous Loading Functions ---
+def history_filter(email, messages_key):
+    return {
+        "email": email,
+        "$or": [{"mode": messages_key}, {"mode": {"$exists": False}}],
+    }
 
 
-async def load_user_conversations_async(email):
-    """
-    Retrieve all conversation logs for the given user asynchronously.
-    Returns a list of conversation documents sorted by timestamp descending.
-    """
+async def load_user_conversations_async(email, messages_key):
     if collection is None:
-        return []
-    try:
-        cursor = collection.find({"email": email}, {"timestamp": 1})
-        return await cursor.sort("timestamp", -1).to_list(length=None)
-    except Exception as e:
-        logger.error("History lookup failed (%s)", type(e).__name__)
-        return []
+        raise RuntimeError("History storage is unavailable")
+    cursor = collection.find(
+        history_filter(email, messages_key),
+        {"timestamp": 1, "mode": 1, "messages": {"$slice": 2}},
+    )
+    return await cursor.sort("timestamp", -1).to_list(length=None)
 
 
-def load_user_conversations(email):
-    """
-    Synchronous wrapper for load_user_conversations_async using the background loop.
-    """
-    try:
-        future = asyncio.run_coroutine_threadsafe(
-            load_user_conversations_async(email), _background_loop
-        )
-        return future.result(timeout=5)
-    except Exception as e:
-        logger.error("History lookup failed (%s)", type(e).__name__)
-        return []
-
-
-async def load_conversation_async(thread_id):
-    """
-    Load a specific conversation by thread_id asynchronously.
-    """
+async def load_conversation_async(email, messages_key, thread_id):
     if collection is None:
-        return None
-    try:
-        conv = await collection.find_one({"_id": thread_id})
-        return conv
-    except Exception as e:
-        logger.error("Conversation lookup failed (%s)", type(e).__name__)
-        return None
+        raise RuntimeError("History storage is unavailable")
+    return await collection.find_one({"_id": thread_id, **history_filter(email, messages_key)})
 
 
-def load_conversation(thread_id):
-    """
-    Synchronous wrapper for load_conversation_async using the background loop.
-    """
+def load_history(lookup, *args):
+    future = asyncio.run_coroutine_threadsafe(lookup(*args), _background_loop)
     try:
-        future = asyncio.run_coroutine_threadsafe(
-            load_conversation_async(thread_id), _background_loop
-        )
         return future.result(timeout=5)
-    except Exception as e:
-        logger.error("Conversation lookup failed (%s)", type(e).__name__)
-        return None
+    except Exception as error:
+        future.cancel()
+        logger.error("History lookup failed (%s)", type(error).__name__)
+        raise
 
 
-def enable_login(messages_key="messages"):
-    """Configure sidebar elements including new chat and conversation loading."""
-    with st.sidebar:
-        if st.user.get("is_logged_in", False):
-            if st.button("Log out", width="stretch"):
-                st.logout()
-            user_email = st.user.get("email")
-        else:
-            if st.button("Log in with Google", width="stretch"):
-                st.login()
-            user_email = None
+def enable_login(messages_key=REVIEW_CHAT):
+    if not st.user.get("is_logged_in", False):
+        st.html("<small>Compte facultatif. Connectez-vous pour retrouver vos conversations.</small>")
+        if st.button("Se connecter avec Google", width="stretch"):
+            st.login()
+        return
 
-        # If user is logged in, load saved conversations
-        if user_email:
-            st.write(f"Bonjour, {user_email}")
-            history = st.expander(
-                "Conversations enregistrées", key="saved_conversations", on_change="rerun"
-            )
-            if history.open:
-                with history:
-                    show_saved_conversations(user_email, messages_key)
+    if st.button("Se déconnecter", width="stretch"):
+        st.logout()
+    email = st.user.get("email")
+    if not email:
+        return
+    history = st.expander(
+        "Conversations enregistrées", key=f"saved_{messages_key}", on_change="rerun"
+    )
+    if history.open:
+        with history:
+            show_saved_conversations(email, messages_key)
 
 
-def show_saved_conversations(user_email, messages_key):
-    convs = load_user_conversations(user_email)
-    if convs:
-        conv_options = {
-            f"{conv.get('timestamp', 'Unknown')}": conv.get("_id")
-            for conv in convs
-        }
-        selected_conv_display = st.selectbox(
-            "Load Conversation", list(conv_options.keys())
-        )
-        if st.button("Load Selected Conversation", width="stretch"):
-            selected_thread_id = conv_options[selected_conv_display]
-            conv_data = load_conversation(selected_thread_id)
-            if conv_data and "messages" in conv_data:
-                st.session_state[messages_key] = [
-                    m
-                    for m in (dict_to_message(x) for x in conv_data["messages"])
-                    if m is not None
-                ]
-                st.session_state["thread_id"] = selected_thread_id
-                for key in (
-                    "single_agent_context",
-                    "single_response_failed",
-                    "multi_response_failure",
-                    "in_human_feedback_state",
-                ):
-                    st.session_state.pop(key, None)
-                st.rerun()
+def history_label(conversation, occurrences):
+    timestamp = conversation.get("timestamp")
+    try:
+        date = datetime.fromisoformat(timestamp).strftime("%d/%m/%Y à %H:%M:%S")
+    except (TypeError, ValueError):
+        date = "Date inconnue"
+    if conversation.get("mode") is None:
+        date += " · ancien historique"
+    question = next(
+        (msg.get("content") for msg in conversation.get("messages", []) if msg.get("role") == "human"), None
+    )
+    if isinstance(question, str) and question.strip():
+        title = " ".join(question.split())
+        date = f"{title[:74]}{'…' if len(title) > 74 else ''} · {date}"
+    occurrences[date] = occurrences.get(date, 0) + 1
+    return date if occurrences[date] == 1 else f"{date} · {occurrences[date]}"
+
+
+def show_saved_conversations(email, messages_key):
+    try:
+        conversations = load_history(load_user_conversations_async, email, messages_key)
+    except Exception:
+        st.warning("Impossible d’accéder aux conversations enregistrées.")
+        st.button("Réessayer le chargement", key=f"retry_history_{messages_key}")
+        return
+    if not conversations:
+        st.info("Aucune conversation n’a encore été enregistrée dans ce mode.")
+        return
+
+    active_key = f"active_history_{messages_key}"
+    active = st.session_state.get(active_key)
+    current_thread_id = st.session_state[thread_key(messages_key)]
+    if active and active[0] == current_thread_id:
+        st.caption(f"Conversation ouverte · {active[1]}")
+
+    occurrences = {}
+    options = {
+        conversation["_id"]: history_label(conversation, occurrences)
+        for conversation in conversations
+    }
+    selected_id = st.selectbox(
+        "Conversation à ouvrir",
+        list(options),
+        format_func=options.__getitem__,
+        key=f"history_selection_{messages_key}",
+    )
+    if not st.button("Ouvrir cette conversation", key=f"load_history_{messages_key}", width="stretch"):
+        return
+
+    if save_status(messages_key) in {"pending", "failed"}:
+        st.warning("Terminez l’enregistrement ou commencez un nouveau chat avant d’ouvrir cette conversation.")
+        return
+
+    try:
+        conversation = load_history(load_conversation_async, email, messages_key, selected_id)
+    except Exception:
+        st.warning("La conversation n’a pas pu être chargée. Sélectionnez Ouvrir cette conversation pour réessayer.")
+        return
+
+    if not conversation or not conversation.get("messages"):
+        st.info("Cette conversation n’est plus disponible. Choisissez-en une autre.")
+        return
+
+    messages = [
+        message
+        for data in conversation["messages"]
+        if (message := dict_to_message(data)) is not None
+    ]
+    if not messages:
+        st.info("Cette conversation ne contient aucun message affichable.")
+        return
+    # Legacy records were shared by both modes. Continue them as a copy in the chosen mode.
+    replace_chat(messages_key, messages, selected_id if conversation.get("mode") else None)
+    if messages_key == REVIEW_CHAT and isinstance(messages[-1], AIMessage):
+        request = conversation.get("pending_review")
+        if "pending_review" not in conversation:
+            request = proposed_request(messages[-1].text)
+        if request:
+            st.session_state.historical_review = request
+    st.session_state[active_key] = (st.session_state[thread_key(messages_key)], options[selected_id])
+    st.rerun()
