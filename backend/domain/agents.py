@@ -8,8 +8,6 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import lru_cache
 from typing import Any, TypedDict
 
-from langchain_community.agent_toolkits.sql.toolkit import SQLDatabaseToolkit
-from langchain_community.utilities.sql_database import SQLDatabase
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -19,30 +17,23 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import create_react_agent
 from openai import APIConnectionError, InternalServerError, RateLimitError
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import create_engine
 
 from backend.core.llm import get_chat_model
 from backend.core.sse import format_sse
 from backend.domain.charts import CHART_INSTRUCTIONS, extract_validated_charts
 from backend.domain.config import (
     get_chat_max_output_tokens,
-    get_database_url,
     get_default_model,
     get_fallback_model,
     get_openrouter_max_retries,
     get_openrouter_timeout,
     get_schema_template,
 )
+from backend.domain.sql_tools import build_sql_tools, get_sql_engine
 
 logger = logging.getLogger(__name__)
 
 DisconnectCheck = Callable[[], Awaitable[bool]]
-
-
-@lru_cache(maxsize=1)
-def get_sql_database() -> SQLDatabase:
-    engine = create_engine(get_database_url())
-    return SQLDatabase(engine)
 
 
 def _get_llm(*, use_fallback: bool = True):
@@ -99,8 +90,8 @@ def get_direct_agent() -> Any:
             MessagesPlaceholder(variable_name="messages"),
         ]
     )
-    toolkit = SQLDatabaseToolkit(db=get_sql_database(), llm=llm)
-    return create_react_agent(llm, tools=toolkit.get_tools()[:1], prompt=prompt)
+    tools = build_sql_tools(get_sql_engine())[:1]
+    return create_react_agent(llm, tools=tools, prompt=prompt)
 
 
 # --- Review (multi-agent) workflow ---
@@ -278,8 +269,8 @@ def get_review_graph() -> Any:
     def run_query(state: DatabaseQueryState) -> dict[str, Any]:
         proposal = state["query_proposal"]
         assert proposal is not None
-        toolkit = SQLDatabaseToolkit(db=get_sql_database(), llm=_get_llm())
-        agent = create_react_agent(_get_llm(), toolkit.get_tools())
+        tools = build_sql_tools(get_sql_engine())
+        agent = create_react_agent(_get_llm(), tools)
         prompt = (
             f"Exécutez une requête SQL SELECT (jamais DML) pour : {proposal.user_request_after_feedback}\n"
             f"Questions : {proposal.questions_responses}\n"
