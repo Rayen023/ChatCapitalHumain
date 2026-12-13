@@ -47,18 +47,19 @@ export const STRINGS: Record<Language, CapitalStrings> = {
       "Analysez les enquêtes étudiantes acadiennes (2004–2019) menées auprès de sept écoles du Canada atlantique. Comparez les résultats par école, année, questionnaire ou sexe.",
     directMode: "Réponse directe",
     reviewMode: "Valider avant l’analyse",
-    placeholder: "Posez une question sur l’enquête Capital Humain",
+    placeholder: "Ex. Comparez les résultats de la Q6 par année…",
     findQuestion: "Trouver une question",
     searchPlaceholder: "Mots-clés ou question…",
     allTopics: "Tous les thèmes",
-    questionNumberPlaceholder: "N° 1–52",
+    questionNumberPlaceholder: "Ex. 6…",
     questionNumberLabel: "Numéro de question (1–52)",
     dbQuestionsSource: "Exemples de questions",
     formQuestionsSource: "Questions du sondage",
     dbSourceTag: "Ex.",
     formSourceTag: "Sondage",
     clearSearch: "Effacer",
-    resultsCount: (count) => (count === 1 ? "1 résultat" : `${count} résultats`),
+    resultsCount: (count) =>
+      count === 1 ? "1 résultat" : `${count.toLocaleString("fr-CA")} résultats`,
     noSearchResults: "Aucune question trouvée pour cette recherche.",
     noSourceSelected: "Sélectionnez au moins une source de questions.",
     footerAttribution:
@@ -73,7 +74,8 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     approveAction: "Lancer l’analyse",
     cancelAction: "Annuler",
     reviewPrompt: "Votre validation est attendue avant de lancer l’analyse.",
-    correctionPlaceholder: "Proposer une correction (ex. utiliser uniquement Q6)…",
+    correctionPlaceholder:
+      "Proposer une correction (ex. utiliser uniquement Q6)…",
     sendCorrection: "Corriger",
     similarQuestionsAction: "Questions similaires",
     similarQuestionsPrompt:
@@ -83,7 +85,8 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     categoryLabel: "Catégorie",
     valueLabel: "Valeur",
     missingValue: "Donnée manquante",
-    statsSummary: (q, s, y) => `${q} questions · ${s} écoles · ${y}`,
+    statsSummary: (q, s, y) =>
+      `${q.toLocaleString("fr-CA")} questions · ${s.toLocaleString("fr-CA")} écoles · ${y}`,
   },
   en: {
     title: "Capital Humain",
@@ -91,18 +94,19 @@ export const STRINGS: Record<Language, CapitalStrings> = {
       "Analyze Acadian student surveys (2004–2019) across seven schools in Atlantic Canada. Compare aggregate results by school, year, questionnaire, or gender.",
     directMode: "Direct answer",
     reviewMode: "Review before analysis",
-    placeholder: "Ask a question about the Capital Humain survey",
+    placeholder: "E.g. Compare Q6 results by year…",
     findQuestion: "Find a question",
     searchPlaceholder: "Keywords or question…",
     allTopics: "All topics",
-    questionNumberPlaceholder: "# 1–52",
+    questionNumberPlaceholder: "E.g. 6…",
     questionNumberLabel: "Question number (1–52)",
     dbQuestionsSource: "Example questions",
     formQuestionsSource: "Survey questions",
     dbSourceTag: "Ex.",
     formSourceTag: "Survey",
     clearSearch: "Clear",
-    resultsCount: (count) => (count === 1 ? "1 result" : `${count} results`),
+    resultsCount: (count) =>
+      count === 1 ? "1 result" : `${count.toLocaleString("en-CA")} results`,
     noSearchResults: "No matching survey questions found.",
     noSourceSelected: "Select at least one question source.",
     footerAttribution:
@@ -127,6 +131,7 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     categoryLabel: "Category",
     valueLabel: "Value",
     missingValue: "Missing data",
-    statsSummary: (q, s, y) => `${q} questions · ${s} schools · ${y}`,
+    statsSummary: (q, s, y) =>
+      `${q.toLocaleString("en-CA")} questions · ${s.toLocaleString("en-CA")} schools · ${y}`,
   },
 };
