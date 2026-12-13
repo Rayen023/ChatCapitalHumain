@@ -10,10 +10,14 @@ export interface CapitalStrings {
   searchPlaceholder: string;
   allTopics: string;
   questionNumberPlaceholder: string;
+  questionNumberLabel: string;
   searchButton: string;
   searching: string;
+  clearSearch: string;
+  resultsCount: (count: number) => string;
   noSearchResults: string;
   catalogTitle: string;
+  topicQuestionsCount: (count: number) => string;
   footerAttribution: string;
   thinking: string;
   retrieval: string;
@@ -46,12 +50,17 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     findQuestion: "Trouver une question",
     searchPlaceholder: "Mots-clés ou question…",
     allTopics: "Tous les thèmes",
-    questionNumberPlaceholder: "N° question (1–52)",
+    questionNumberPlaceholder: "N° 1–52",
+    questionNumberLabel: "Numéro de question (1–52)",
     searchButton: "Rechercher",
     searching: "Recherche…",
+    clearSearch: "Effacer",
+    resultsCount: (count) => (count === 1 ? "1 résultat" : `${count} résultats`),
     noSearchResults: "Aucune question trouvée pour cette recherche.",
-    catalogTitle: "Consulter le questionnaire (52)",
-    footerAttribution: "© R. Ghali et S. A. Selouani 2025.",
+    catalogTitle: "Questionnaire",
+    topicQuestionsCount: (count) => (count === 1 ? "1 question" : `${count} questions`),
+    footerAttribution:
+      "© 2025 Rayen Ghali et Sid Ahmed Selouani. Tous droits réservés.",
     thinking: "Analyse de la demande…",
     retrieval: "Interrogation de la base de données…",
     writing: "Préparation des résultats…",
@@ -84,12 +93,17 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     findQuestion: "Find a question",
     searchPlaceholder: "Keywords or question…",
     allTopics: "All topics",
-    questionNumberPlaceholder: "Question # (1–52)",
+    questionNumberPlaceholder: "# 1–52",
+    questionNumberLabel: "Question number (1–52)",
     searchButton: "Search",
     searching: "Searching…",
+    clearSearch: "Clear",
+    resultsCount: (count) => (count === 1 ? "1 result" : `${count} results`),
     noSearchResults: "No matching survey questions found.",
-    catalogTitle: "Browse questionnaire (52)",
-    footerAttribution: "© R. Ghali and S. A. Selouani 2025.",
+    catalogTitle: "Questionnaire",
+    topicQuestionsCount: (count) => (count === 1 ? "1 question" : `${count} questions`),
+    footerAttribution:
+      "© 2025 Rayen Ghali and Sid Ahmed Selouani. All rights reserved.",
     thinking: "Analyzing request…",
     retrieval: "Querying survey database…",
     writing: "Preparing results…",
