@@ -18,17 +18,18 @@ import {
 import { Check, Search, Send, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ChartRenderer, type ChartSpec } from "../components/ChartRenderer";
-import { QuestionFinder } from "../components/QuestionFinder";
 import {
   type CatalogTopic,
-  QuestionsCatalog,
-} from "../components/QuestionsCatalog";
+  type DbQuestion,
+  QuestionFinder,
+} from "../components/QuestionFinder";
 import { STRINGS } from "../i18n";
 
 type ChatMode = "direct" | "review";
 
 interface CatalogPayload {
   topics: CatalogTopic[];
+  db_questions: DbQuestion[];
   starters: StarterItem[];
   years_range: string;
   schools_count: number;
@@ -42,6 +43,7 @@ export default function ChatRoute() {
   const pendingActionRef = useRef<"approve" | "cancel" | null>(null);
   const [catalog, setCatalog] = useState<CatalogPayload>({
     topics: [],
+    db_questions: [],
     starters: [],
     years_range: "2004–2019",
     schools_count: 7,
@@ -165,15 +167,7 @@ export default function ChatRoute() {
 
           <QuestionFinder
             topics={catalog.topics}
-            strings={strings}
-            onSelectQuestion={(q) => {
-              setDraft(q);
-              closeMobile();
-            }}
-          />
-
-          <QuestionsCatalog
-            topics={catalog.topics}
+            dbQuestions={catalog.db_questions}
             strings={strings}
             onSelectQuestion={(q) => {
               setDraft(q);

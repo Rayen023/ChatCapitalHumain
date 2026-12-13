@@ -1,6 +1,8 @@
 """Survey question catalog and starter examples for ChatCapitalHumain."""
 
 import ast
+import json
+import re
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -123,6 +125,12 @@ def get_catalog_payload(lang: Language = "fr") -> dict[str, Any]:
         elif target.id == "SURVEY_QUESTIONS":
             survey_questions = ast.literal_eval(node.value)
 
+    qid_to_topic: dict[int, int] = {}
+    for group_id, q_text, _q_options in survey_questions:
+        match = re.match(r"^Q(\d+)\s*:", q_text.strip(), re.IGNORECASE)
+        if match:
+            qid_to_topic[int(match.group(1))] = group_id
+
     use_en = lang == "en"
     topics = [
         {
@@ -138,6 +146,9 @@ def get_catalog_payload(lang: Language = "fr") -> dict[str, Any]:
                     if use_en
                     else q_text,
                     "options": q_options.strip(),
+                    "question_id": int(
+                        q_text.split(":", 1)[0].strip().lstrip("Qq")
+                    ),
                 }
                 for group_id, q_text, q_options in survey_questions
                 if group_id == topic_id
@@ -146,8 +157,27 @@ def get_catalog_payload(lang: Language = "fr") -> dict[str, Any]:
         for topic_id, topic_label in question_topics.items()
     ]
 
+    db_questions: list[dict[str, Any]] = []
+    db_docs_path = REPO_ROOT / "answerable-questions-index-cohere" / "docs.json"
+    if db_docs_path.exists():
+        raw_docs = json.loads(db_docs_path.read_text(encoding="utf-8"))
+        for item in raw_docs:
+            text = str(item.get("page_content", "")).strip()
+            if not text:
+                continue
+            q_match = re.search(r"\bquestion\s+(\d+)\b", text, re.IGNORECASE)
+            qid = int(q_match.group(1)) if q_match else None
+            db_questions.append(
+                {
+                    "question": text,
+                    "question_id": qid,
+                    "topic_id": qid_to_topic.get(qid) if qid is not None else None,
+                }
+            )
+
     return {
         "topics": topics,
+        "db_questions": db_questions,
         "starters": list(STARTER_EXAMPLES["en" if use_en else "fr"]),
         "years_range": "2004–2019",
         "schools_count": 7,

@@ -16,6 +16,7 @@ def test_health_and_catalog():
     assert data["questions_count"] == 52
     assert data["schools_count"] == 7
     assert len(data["topics"]) == 5
+    assert len(data["db_questions"]) == 99
     assert len(data["starters"]) == 3
 
     resp_en = client.get("/api/catalog", params={"lang": "en"})

@@ -11,13 +11,14 @@ export interface CapitalStrings {
   allTopics: string;
   questionNumberPlaceholder: string;
   questionNumberLabel: string;
-  searchButton: string;
-  searching: string;
+  dbQuestionsSource: string;
+  formQuestionsSource: string;
+  dbSourceTag: string;
+  formSourceTag: string;
   clearSearch: string;
   resultsCount: (count: number) => string;
   noSearchResults: string;
-  catalogTitle: string;
-  topicQuestionsCount: (count: number) => string;
+  noSourceSelected: string;
   footerAttribution: string;
   thinking: string;
   retrieval: string;
@@ -52,13 +53,14 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     allTopics: "Tous les thèmes",
     questionNumberPlaceholder: "N° 1–52",
     questionNumberLabel: "Numéro de question (1–52)",
-    searchButton: "Rechercher",
-    searching: "Recherche…",
+    dbQuestionsSource: "Exemples de questions",
+    formQuestionsSource: "Questions du sondage",
+    dbSourceTag: "Ex.",
+    formSourceTag: "Sondage",
     clearSearch: "Effacer",
     resultsCount: (count) => (count === 1 ? "1 résultat" : `${count} résultats`),
     noSearchResults: "Aucune question trouvée pour cette recherche.",
-    catalogTitle: "Questionnaire",
-    topicQuestionsCount: (count) => (count === 1 ? "1 question" : `${count} questions`),
+    noSourceSelected: "Sélectionnez au moins une source de questions.",
     footerAttribution:
       "© 2025 Rayen Ghali et Sid Ahmed Selouani. Tous droits réservés.",
     thinking: "Analyse de la demande…",
@@ -95,13 +97,14 @@ export const STRINGS: Record<Language, CapitalStrings> = {
     allTopics: "All topics",
     questionNumberPlaceholder: "# 1–52",
     questionNumberLabel: "Question number (1–52)",
-    searchButton: "Search",
-    searching: "Searching…",
+    dbQuestionsSource: "Example questions",
+    formQuestionsSource: "Survey questions",
+    dbSourceTag: "Ex.",
+    formSourceTag: "Survey",
     clearSearch: "Clear",
     resultsCount: (count) => (count === 1 ? "1 result" : `${count} results`),
     noSearchResults: "No matching survey questions found.",
-    catalogTitle: "Questionnaire",
-    topicQuestionsCount: (count) => (count === 1 ? "1 question" : `${count} questions`),
+    noSourceSelected: "Select at least one question source.",
     footerAttribution:
       "© 2025 Rayen Ghali and Sid Ahmed Selouani. All rights reserved.",
     thinking: "Analyzing request…",

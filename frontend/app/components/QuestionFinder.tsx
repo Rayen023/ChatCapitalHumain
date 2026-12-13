@@ -1,95 +1,182 @@
 import { CollapsibleCard, SelectMenu, type SelectOption } from "@chatacadien/ui";
 import { Search, X } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { CapitalStrings } from "../i18n";
-import { type CatalogTopic, splitQuestionLabel } from "./QuestionsCatalog";
+
+export interface CatalogTopic {
+  id: number;
+  label: string;
+  questions: Array<{ question: string; options: string; question_id?: number }>;
+}
+
+export interface DbQuestion {
+  question: string;
+  question_id: number | null;
+  topic_id: number | null;
+}
 
 interface QuestionFinderProps {
   topics: CatalogTopic[];
+  dbQuestions: DbQuestion[];
   strings: CapitalStrings;
   onSelectQuestion: (question: string) => void;
 }
 
-interface SearchResult {
-  content: string;
-  metadata?: Record<string, unknown>;
+interface UnifiedQuestion {
+  id: string;
+  source: "db" | "form";
+  question: string;
+  displayBody: string;
+  questionId: number | null;
+  topicId: number | null;
+  searchText: string;
+}
+
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function splitQuestionLabel(text: string): {
+  code: string | null;
+  questionId: number | null;
+  body: string;
+} {
+  const match = text.match(/^Q(\d+)\s*:\s*(.+)$/s);
+  if (!match) {
+    return { code: null, questionId: null, body: text };
+  }
+  return {
+    code: `Q${match[1]}`,
+    questionId: Number(match[1]),
+    body: match[2].trim(),
+  };
 }
 
 export function QuestionFinder({
   topics,
+  dbQuestions,
   strings,
   onSelectQuestion,
 }: QuestionFinderProps) {
   const [query, setQuery] = useState("");
-  const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
-  const [questionId, setQuestionId] = useState("");
-  const [results, setResults] = useState<SearchResult[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
+  const [questionIdInput, setQuestionIdInput] = useState("");
+  const [includeDb, setIncludeDb] = useState(true);
+  const [includeForm, setIncludeForm] = useState(true);
 
-  const topicOptions = useMemo<SelectOption<string | null>[]>(
+  const topicOptions = useMemo<SelectOption<number | null>[]>(
     () => [
       { value: null, label: strings.allTopics },
-      ...topics.map((t) => ({ value: t.label, label: `${t.id} · ${t.label}` })),
+      ...topics.map((t) => ({ value: t.id, label: `${t.id} · ${t.label}` })),
     ],
     [topics, strings.allTopics],
   );
 
-  const effectiveTopic =
-    selectedTopic && topics.some((t) => t.label === selectedTopic)
-      ? selectedTopic
+  const effectiveTopicId =
+    selectedTopicId !== null && topics.some((t) => t.id === selectedTopicId)
+      ? selectedTopicId
       : null;
 
-  const hasCriteria = Boolean(
-    query.trim() || effectiveTopic || questionId.trim(),
+  const formItems = useMemo<UnifiedQuestion[]>(() => {
+    return topics.flatMap((topic) =>
+      topic.questions.map((item, idx) => {
+        const parsed = splitQuestionLabel(item.question);
+        const qid = item.question_id ?? parsed.questionId;
+        return {
+          id: `form-${topic.id}-${qid ?? idx}`,
+          source: "form" as const,
+          question: item.question,
+          displayBody: parsed.body,
+          questionId: qid,
+          topicId: topic.id,
+          searchText: normalizeText(
+            `${item.question} ${topic.label} ${qid ? `q${qid} question ${qid}` : ""}`,
+          ),
+        };
+      }),
+    );
+  }, [topics]);
+
+  const dbItems = useMemo<UnifiedQuestion[]>(() => {
+    const topicLabelById = new Map(topics.map((t) => [t.id, t.label]));
+    return dbQuestions.map((item, idx) => {
+      const topicLabel =
+        item.topic_id !== null ? (topicLabelById.get(item.topic_id) ?? "") : "";
+      return {
+        id: `db-${idx}-${item.question.slice(0, 24)}`,
+        source: "db" as const,
+        question: item.question,
+        displayBody: item.question,
+        questionId: item.question_id,
+        topicId: item.topic_id,
+        searchText: normalizeText(
+          `${item.question} ${topicLabel} ${item.question_id ? `q${item.question_id} question ${item.question_id}` : ""}`,
+        ),
+      };
+    });
+  }, [dbQuestions, topics]);
+
+  const filteredItems = useMemo(() => {
+    const tokens = normalizeText(query)
+      .split(/\s+/)
+      .filter(Boolean);
+    const parsedQid = questionIdInput.trim()
+      ? Number(questionIdInput.trim())
+      : null;
+
+    const pool: UnifiedQuestion[] = [];
+    if (includeDb) pool.push(...dbItems);
+    if (includeForm) pool.push(...formItems);
+
+    return pool.filter((item) => {
+      if (effectiveTopicId !== null && item.topicId !== effectiveTopicId) {
+        return false;
+      }
+      if (parsedQid !== null && item.questionId !== parsedQid) {
+        return false;
+      }
+      if (tokens.length > 0 && !tokens.every((t) => item.searchText.includes(t))) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    includeDb,
+    includeForm,
+    dbItems,
+    formItems,
+    query,
+    effectiveTopicId,
+    questionIdInput,
+  ]);
+
+  const hasFilters = Boolean(
+    query.trim() || effectiveTopicId !== null || questionIdInput.trim(),
   );
+  const bothSourcesSelected = includeDb && includeForm;
 
-  const handleClear = () => {
+  const handleClearFilters = () => {
     setQuery("");
-    setSelectedTopic(null);
-    setQuestionId("");
-    setResults(null);
-  };
-
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (searching) return;
-
-    const trimmedQuery = query.trim();
-    const parsedQid = questionId.trim() ? Number(questionId.trim()) : null;
-    if (!trimmedQuery && !effectiveTopic && !parsedQid) {
-      return;
-    }
-
-    setSearching(true);
-    try {
-      const response = await fetch("/api/questions/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: trimmedQuery,
-          topic: effectiveTopic,
-          question_id:
-            parsedQid && parsedQid >= 1 && parsedQid <= 52 ? parsedQid : null,
-        }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-      setResults(Array.isArray(data.results) ? data.results : []);
-    } catch {
-      setResults([]);
-    } finally {
-      setSearching(false);
-    }
+    setSelectedTopicId(null);
+    setQuestionIdInput("");
   };
 
   return (
     <CollapsibleCard
       title={strings.findQuestion}
       icon={<Search className="h-4 w-4" />}
+      badge={
+        <span className="tabular-nums rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[0.7rem] font-medium text-[var(--text-secondary)]">
+          {filteredItems.length}
+        </span>
+      }
       defaultOpen
       bodyClassName="space-y-2.5 border-t border-[var(--border-subtle)] p-3"
     >
-      <form onSubmit={handleSubmit} className="space-y-2">
+      <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
@@ -114,78 +201,119 @@ export function QuestionFinder({
 
         <SelectMenu
           options={topicOptions}
-          value={effectiveTopic}
-          onChange={setSelectedTopic}
+          value={effectiveTopicId}
+          onChange={setSelectedTopicId}
           ariaLabel={strings.allTopics}
         />
 
-        <div className="flex items-center gap-2">
+        <div className="relative">
           <input
             type="text"
             inputMode="numeric"
             maxLength={2}
-            value={questionId}
+            value={questionIdInput}
             onChange={(e) =>
-              setQuestionId(e.target.value.replace(/\D/g, "").slice(0, 2))
+              setQuestionIdInput(e.target.value.replace(/\D/g, "").slice(0, 2))
             }
             placeholder={strings.questionNumberPlaceholder}
             aria-label={strings.questionNumberLabel}
-            className="tabular-nums w-24 shrink-0 rounded border border-[var(--border-strong)] bg-[var(--bg-page)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[border-color] duration-150 ease-out focus:border-[var(--accent)] focus:outline-none"
+            className="tabular-nums w-full rounded border border-[var(--border-strong)] bg-[var(--bg-page)] py-1.5 pr-7 pl-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[border-color] duration-150 ease-out focus:border-[var(--accent)] focus:outline-none"
           />
-
-          <button
-            type="submit"
-            disabled={searching || !hasCriteria}
-            className="min-w-0 flex-1 rounded bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition-[background-color,opacity,transform] duration-150 ease-out hover:bg-[var(--accent-hover)] active:scale-[0.96] disabled:opacity-45"
-          >
-            {searching ? strings.searching : strings.searchButton}
-          </button>
-        </div>
-      </form>
-
-      {results !== null && (
-        <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2.5">
-          <div className="flex items-center justify-between gap-2 text-[0.7rem] text-[var(--text-muted)]">
-            <span className="tabular-nums font-medium">
-              {strings.resultsCount(results.length)}
-            </span>
+          {questionIdInput && (
             <button
               type="button"
-              onClick={handleClear}
+              onClick={() => setQuestionIdInput("")}
+              aria-label={strings.clearSearch}
+              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] transition-[background-color,color] duration-150 ease-out hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2">
+          <label className="flex cursor-pointer items-center justify-between gap-2 text-xs text-[var(--text-primary)]">
+            <span className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeDb}
+                onChange={(e) => setIncludeDb(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+              />
+              <span>{strings.dbQuestionsSource}</span>
+            </span>
+            <span className="tabular-nums text-[0.68rem] text-[var(--text-muted)]">
+              {dbItems.length}
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-center justify-between gap-2 text-xs text-[var(--text-primary)]">
+            <span className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeForm}
+                onChange={(e) => setIncludeForm(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+              />
+              <span>{strings.formQuestionsSource}</span>
+            </span>
+            <span className="tabular-nums text-[0.68rem] text-[var(--text-muted)]">
+              {formItems.length}
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+        <div className="flex items-center justify-between gap-2 text-[0.7rem] text-[var(--text-muted)]">
+          <span className="tabular-nums font-medium">
+            {strings.resultsCount(filteredItems.length)}
+          </span>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
               className="rounded px-1.5 py-0.5 font-medium text-[var(--text-secondary)] transition-[background-color,color] duration-150 ease-out hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
             >
               {strings.clearSearch}
             </button>
-          </div>
-
-          <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
-            {results.length === 0 ? (
-              <p className="py-1 text-xs text-[var(--text-muted)]">
-                {strings.noSearchResults}
-              </p>
-            ) : (
-              results.map((item, idx) => {
-                const { code, body } = splitQuestionLabel(item.content);
-                return (
-                  <button
-                    key={`${idx}-${item.content.slice(0, 24)}`}
-                    type="button"
-                    onClick={() => onSelectQuestion(item.content)}
-                    className="flex w-full items-start gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2 text-left text-xs leading-snug text-[var(--text-primary)] transition-[border-color,background-color] duration-150 ease-out hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
-                  >
-                    {code && (
-                      <span className="tabular-nums mt-0.5 shrink-0 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[0.65rem] font-semibold text-[var(--accent)]">
-                        {code}
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1">{body}</span>
-                  </button>
-                );
-              })
-            )}
-          </div>
+          )}
         </div>
-      )}
+
+        <div className="max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
+          {!includeDb && !includeForm ? (
+            <p className="py-1 text-xs text-[var(--text-muted)]">
+              {strings.noSourceSelected}
+            </p>
+          ) : filteredItems.length === 0 ? (
+            <p className="py-1 text-xs text-[var(--text-muted)]">
+              {strings.noSearchResults}
+            </p>
+          ) : (
+            filteredItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectQuestion(item.question)}
+                className="flex w-full items-start gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2 text-left text-xs leading-snug text-[var(--text-primary)] transition-[border-color,background-color] duration-150 ease-out hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
+              >
+                {item.questionId !== null && (
+                  <span className="tabular-nums mt-0.5 shrink-0 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[0.65rem] font-semibold text-[var(--accent)]">
+                    Q{item.questionId}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">{item.displayBody}</span>
+                {bothSourcesSelected && (
+                  <span className="mt-0.5 shrink-0 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[0.62rem] font-medium text-[var(--text-muted)]">
+                    {item.source === "db"
+                      ? strings.dbSourceTag
+                      : strings.formSourceTag}
+                  </span>
+                )}
+              </button>
+            ))
+          )}
+        </div>
+      </div>
     </CollapsibleCard>
   );
 }

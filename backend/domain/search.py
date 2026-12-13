@@ -122,16 +122,20 @@ def search_survey_questions(
 
     if filters:
         store = _load_question_store("faiss_index_db_questions")
-        docs = store.similarity_search(terms or " ", k=8, filter=filters)
+        docs = store.similarity_search(terms or " ", k=1000, filter=filters)
         if not docs:
             return []
-        reranked = list(_get_voyage_reranker(6).compress_documents(docs, terms or " "))
+        reranked = list(
+            _get_voyage_reranker(len(docs)).compress_documents(docs, terms or " ")
+        )
     else:
         store = _load_question_store("answerable-questions-index-cohere")
-        docs = store.similarity_search(terms, k=20)
+        docs = store.similarity_search(terms, k=1000)
         if not docs:
             return []
-        reranked = list(_get_voyage_reranker(10).compress_documents(docs, terms))
+        reranked = list(
+            _get_voyage_reranker(len(docs)).compress_documents(docs, terms)
+        )
 
     return [
         {
