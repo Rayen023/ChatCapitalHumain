@@ -65,7 +65,7 @@ export function QuestionFinder({
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [questionIdInput, setQuestionIdInput] = useState("");
   const [includeDb, setIncludeDb] = useState(true);
-  const [includeForm, setIncludeForm] = useState(true);
+  const [includeForm, setIncludeForm] = useState(false);
 
   const topicOptions = useMemo<SelectOption<number | null>[]>(
     () => [
@@ -173,7 +173,6 @@ export function QuestionFinder({
           {filteredItems.length}
         </span>
       }
-      defaultOpen
       bodyClassName="space-y-2.5 border-t border-[var(--border-subtle)] p-3"
     >
       <div className="space-y-2">
