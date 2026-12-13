@@ -5,8 +5,6 @@ export interface CapitalStrings {
   intro: string;
   directMode: string;
   reviewMode: string;
-  directHint: string;
-  reviewHint: string;
   placeholder: string;
   findQuestion: string;
   searchPlaceholder: string;
@@ -44,8 +42,6 @@ export const STRINGS: Record<Language, CapitalStrings> = {
       "Analysez les enquêtes étudiantes acadiennes (2004–2019) menées auprès de sept écoles du Canada atlantique. Comparez les résultats par école, année, questionnaire ou sexe.",
     directMode: "Réponse directe",
     reviewMode: "Valider avant l’analyse",
-    directHint: "L’envoi lance l’analyse.",
-    reviewHint: "Vérifiez l’interprétation avant l’analyse.",
     placeholder: "Posez une question sur l’enquête Capital Humain",
     findQuestion: "Trouver une question",
     searchPlaceholder: "Mots-clés ou question…",
@@ -84,8 +80,6 @@ export const STRINGS: Record<Language, CapitalStrings> = {
       "Analyze Acadian student surveys (2004–2019) across seven schools in Atlantic Canada. Compare aggregate results by school, year, questionnaire, or gender.",
     directMode: "Direct answer",
     reviewMode: "Review before analysis",
-    directHint: "Sending runs the analysis.",
-    reviewHint: "Review the interpretation before running SQL.",
     placeholder: "Ask a question about the Capital Humain survey",
     findQuestion: "Find a question",
     searchPlaceholder: "Keywords or question…",

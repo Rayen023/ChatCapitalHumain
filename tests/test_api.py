@@ -18,6 +18,17 @@ def test_health_and_catalog():
     assert len(data["topics"]) == 5
     assert len(data["starters"]) == 3
 
+    resp_en = client.get("/api/catalog", params={"lang": "en"})
+    assert resp_en.status_code == 200
+    data_en = resp_en.json()
+    assert len(data_en["starters"]) == 3
+    assert data_en["starters"][0]["label"] != data["starters"][0]["label"]
+    assert data_en["topics"][0]["label"] != data["topics"][0]["label"]
+    assert (
+        data_en["topics"][0]["questions"][0]["question"]
+        != data["topics"][0]["questions"][0]["question"]
+    )
+
 
 def test_chat_mock_streaming(monkeypatch):
     monkeypatch.setenv("CHAT_MOCK_AGENT", "1")

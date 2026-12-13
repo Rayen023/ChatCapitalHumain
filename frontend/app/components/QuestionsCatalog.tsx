@@ -39,7 +39,7 @@ export function QuestionsCatalog({
             key={topic.id}
             type="button"
             onClick={() => setActiveTopicId(topic.id)}
-            className={`rounded-full px-2.5 py-1 text-[0.7rem] font-medium transition-[background-color,color] duration-150 ${
+            className={`rounded px-2.5 py-1 text-[0.7rem] font-medium transition-[background-color,color] duration-150 ${
               selectedTopic?.id === topic.id
                 ? "bg-[var(--accent)] text-white"
                 : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -56,7 +56,7 @@ export function QuestionsCatalog({
             key={item.question}
             type="button"
             onClick={() => onSelectQuestion(item.question)}
-            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2 text-left text-xs leading-snug text-[var(--text-primary)] transition-[border-color,background-color] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
+            className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2 text-left text-xs leading-snug text-[var(--text-primary)] transition-[border-color,background-color] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
           >
             {item.question}
           </button>

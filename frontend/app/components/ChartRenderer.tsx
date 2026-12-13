@@ -99,14 +99,14 @@ export function ChartRenderer({
                   return (
                     <div
                       key={s.name}
-                      className="h-3 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]"
+                      className="h-3 w-full overflow-hidden rounded-sm bg-[var(--bg-subtle)]"
                     >
                       <div
                         style={{
                           width: `${pct}%`,
                           backgroundColor: PALETTE[sIdx % PALETTE.length],
                         }}
-                        className="h-full rounded-full transition-[width] duration-300 ease-out"
+                        className="h-full rounded-sm transition-[width] duration-300 ease-out"
                       />
                     </div>
                   );
@@ -189,7 +189,7 @@ export function ChartRenderer({
                     y={y}
                     width={Math.max(4, barW - 2)}
                     height={barH}
-                    rx={4}
+                    rx={2}
                     fill={PALETTE[sIdx % PALETTE.length]}
                     onMouseEnter={() => setHovered(tip)}
                     onMouseLeave={() => setHovered(null)}
@@ -377,7 +377,7 @@ export function ChartRenderer({
             <div key={String(cat)} className="flex items-center gap-2">
               <span
                 style={{ backgroundColor: PALETTE[idx % PALETTE.length] }}
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
               />
               <span className="text-[var(--text-primary)]">{String(cat)}</span>
               <span className="tabular-nums font-medium text-[var(--text-secondary)]">
@@ -395,7 +395,7 @@ export function ChartRenderer({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4">
+    <div className="space-y-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">
           {spec.title}
@@ -411,7 +411,7 @@ export function ChartRenderer({
             <span key={s.name} className="inline-flex items-center gap-1.5">
               <span
                 style={{ backgroundColor: PALETTE[idx % PALETTE.length] }}
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2.5 w-2.5 rounded-[2px]"
               />
               <span className="text-[var(--text-secondary)]">{s.name}</span>
             </span>

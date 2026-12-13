@@ -44,8 +44,8 @@ class QuestionSearchRequest(BaseModel):
 
 
 @router.get("/catalog")
-async def catalog_endpoint() -> dict[str, Any]:
-    return get_catalog_payload()
+async def catalog_endpoint(lang: Literal["fr", "en"] = "fr") -> dict[str, Any]:
+    return get_catalog_payload(lang)
 
 
 @router.post("/questions/search")

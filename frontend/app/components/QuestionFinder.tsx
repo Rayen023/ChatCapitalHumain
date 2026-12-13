@@ -34,13 +34,18 @@ export function QuestionFinder({
     [topics, strings.allTopics],
   );
 
+  const effectiveTopic =
+    selectedTopic && topics.some((t) => t.label === selectedTopic)
+      ? selectedTopic
+      : null;
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (searching) return;
 
     const trimmedQuery = query.trim();
     const parsedQid = questionId.trim() ? Number(questionId.trim()) : null;
-    if (!trimmedQuery && !selectedTopic && !parsedQid) {
+    if (!trimmedQuery && !effectiveTopic && !parsedQid) {
       return;
     }
 
@@ -51,7 +56,7 @@ export function QuestionFinder({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: trimmedQuery,
-          topic: selectedTopic,
+          topic: effectiveTopic,
           question_id:
             parsedQid && parsedQid >= 1 && parsedQid <= 52 ? parsedQid : null,
         }),
@@ -80,12 +85,12 @@ export function QuestionFinder({
           onChange={(e) => setQuery(e.target.value)}
           placeholder={strings.searchPlaceholder}
           aria-label={strings.searchPlaceholder}
-          className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+          className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
         />
 
         <SelectMenu
           options={topicOptions}
-          value={selectedTopic}
+          value={effectiveTopic}
           onChange={setSelectedTopic}
           ariaLabel={strings.allTopics}
         />
@@ -100,13 +105,13 @@ export function QuestionFinder({
           }
           placeholder={strings.questionNumberPlaceholder}
           aria-label={strings.questionNumberPlaceholder}
-          className="tabular-nums w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+          className="tabular-nums w-full rounded border border-[var(--border-strong)] bg-[var(--bg-page)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
         />
 
         <button
           type="submit"
           disabled={searching}
-          className="w-full rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition-[background-color,opacity,transform] duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50"
+          className="w-full rounded bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white transition-[background-color,opacity,transform] duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-50"
         >
           {searching ? strings.searching : strings.searchButton}
         </button>
@@ -124,7 +129,7 @@ export function QuestionFinder({
                 key={`${idx}-${item.content.slice(0, 24)}`}
                 type="button"
                 onClick={() => onSelectQuestion(item.content)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2 text-left text-xs leading-snug text-[var(--text-primary)] transition-[border-color,background-color] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
+                className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2.5 py-2 text-left text-xs leading-snug text-[var(--text-primary)] transition-[border-color,background-color] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
               >
                 {item.content}
               </button>

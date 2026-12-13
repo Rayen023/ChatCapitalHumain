@@ -3,6 +3,7 @@ import {
   AppShell,
   COMMON_UI_COPY,
   Composer,
+  ComposerNoticeBar,
   ConfirmButton,
   type Language,
   LanguageToggle,
@@ -51,13 +52,17 @@ export default function ChatRoute() {
   const common = COMMON_UI_COPY[language];
 
   useEffect(() => {
-    fetch("/api/catalog")
+    let cancelled = false;
+    fetch(`/api/catalog?lang=${language}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CatalogPayload | null) => {
-        if (data) setCatalog(data);
+        if (data && !cancelled) setCatalog(data);
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [language]);
 
   const {
     messages,
@@ -116,13 +121,13 @@ export default function ChatRoute() {
         <div
           role="group"
           aria-label="Mode"
-          className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs font-medium"
+          className="flex w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5 text-xs font-medium md:inline-flex md:w-auto"
         >
           <button
             type="button"
             onClick={() => handleModeChange("direct")}
             aria-pressed={mode === "direct"}
-            className={`rounded-lg px-2.5 py-1.5 transition-[background-color,color,box-shadow] duration-150 ease-out ${
+            className={`flex-1 whitespace-nowrap rounded px-2.5 py-1.5 text-center transition-[background-color,color,box-shadow] duration-150 ease-out md:flex-none ${
               mode === "direct"
                 ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -134,7 +139,7 @@ export default function ChatRoute() {
             type="button"
             onClick={() => handleModeChange("review")}
             aria-pressed={mode === "review"}
-            className={`rounded-lg px-2.5 py-1.5 transition-[background-color,color,box-shadow] duration-150 ease-out ${
+            className={`flex-1 whitespace-nowrap rounded px-2.5 py-1.5 text-center transition-[background-color,color,box-shadow] duration-150 ease-out md:flex-none ${
               mode === "review"
                 ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -181,10 +186,8 @@ export default function ChatRoute() {
       )}
       sidebarFooter={strings.footerAttribution}
       footer={
-        <div className="mx-auto max-w-4xl space-y-1.5">
-          <p className="text-xs text-[var(--text-muted)]">
-            {mode === "direct" ? strings.directHint : strings.reviewHint}
-          </p>
+        <div className="mx-auto max-w-4xl space-y-2">
+          <ComposerNoticeBar language={language} />
           <Composer
             value={draft}
             onChange={setDraft}
@@ -233,6 +236,10 @@ export default function ChatRoute() {
           renderMessageExtras={(msg) => {
             const isLast = messages[messages.length - 1]?.id === msg.id;
             const charts = (msg.charts ?? []) as unknown as ChartSpec[];
+            const showConfirmation = Boolean(
+              isLast && !isStreaming && msg.confirmation,
+            );
+            if (charts.length === 0 && !showConfirmation) return null;
             return (
               <div className="space-y-4">
                 {charts.map((spec, idx) => (
@@ -242,8 +249,8 @@ export default function ChatRoute() {
                     strings={strings}
                   />
                 ))}
-                {isLast && !isStreaming && msg.confirmation && (
-                  <div className="space-y-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 p-3.5">
+                {showConfirmation && (
+                  <div className="space-y-3 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 p-3.5">
                     <p className="text-xs font-medium text-[var(--text-primary)]">
                       {strings.reviewPrompt}
                     </p>
@@ -258,12 +265,12 @@ export default function ChatRoute() {
                         onChange={(e) => setCorrectionDraft(e.target.value)}
                         placeholder={strings.correctionPlaceholder}
                         aria-label={strings.correctionPlaceholder}
-                        className="min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                        className="min-w-0 flex-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={!correctionDraft.trim()}
-                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)] transition-[background-color,border-color,opacity,transform] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.96] disabled:opacity-45"
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-xs)] transition-[background-color,border-color,opacity,transform] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.96] disabled:opacity-45"
                       >
                         <Send className="h-3.5 w-3.5 text-[var(--accent)]" />
                         <span>{strings.sendCorrection}</span>
@@ -276,7 +283,7 @@ export default function ChatRoute() {
                         onClick={() =>
                           triggerReviewAction("approve", strings.approveAction)
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-white shadow-[var(--shadow-xs)] transition-[background-color,transform] duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.96]"
+                        className="inline-flex items-center gap-1.5 rounded bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-white shadow-[var(--shadow-xs)] transition-[background-color,transform] duration-150 hover:bg-[var(--accent-hover)] active:scale-[0.96]"
                       >
                         <Check className="h-3.5 w-3.5" />
                         <span>{strings.approveAction}</span>
@@ -289,7 +296,7 @@ export default function ChatRoute() {
                           setCorrectionDraft("");
                           void sendMessage(strings.similarQuestionsPrompt);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-[background-color,border-color,transform] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.96]"
+                        className="inline-flex items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-[background-color,border-color,transform] duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-subtle)] active:scale-[0.96]"
                       >
                         <Search className="h-3.5 w-3.5 text-[var(--accent)]" />
                         <span>{strings.similarQuestionsAction}</span>
@@ -299,7 +306,7 @@ export default function ChatRoute() {
                         onClick={() =>
                           triggerReviewAction("cancel", strings.cancelAction)
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-[background-color,transform] duration-150 hover:bg-[var(--bg-subtle)] active:scale-[0.96]"
+                        className="inline-flex items-center gap-1.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition-[background-color,transform] duration-150 hover:bg-[var(--bg-subtle)] active:scale-[0.96]"
                       >
                         <X className="h-3.5 w-3.5" />
                         <span>{strings.cancelAction}</span>
