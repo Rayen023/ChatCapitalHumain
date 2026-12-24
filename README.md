@@ -55,7 +55,7 @@ The system implements two distinct agent architectures:
 - **Frontend**: Streamlit
 - **Database**: PostgreSQL
 - **LLM Integration**: LangChain, LangGraph
-- **Chat models** use `anthropic/claude-haiku-5.5`, with `openai/gpt-6.1-terra` as a fallback.
+- **Chat models** use `meta/muse-ember-1.1`, with `openai/gpt-6.1-terra` as a fallback. `DEFAULT_MODEL`, `FALLBACK_MODEL` and `REASONING_EFFORT` (such as `low`) set the models and thinking level.
 - **Embeddings** use Voyage `voyage-4`, with `mongodb/voyage-4` through OpenRouter as a fallback.
 - **Reranking** uses Voyage `rerank-3`, with `mongodb/rerank-3-lite` and `cohere/rerank-5-fast` as fallbacks.
 - **Vector Search**: FAISS
