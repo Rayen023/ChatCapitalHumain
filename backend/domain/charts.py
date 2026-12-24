@@ -24,26 +24,26 @@ PERCENT_ROUNDING_TOLERANCE = 0.5
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\r\n]*)", re.MULTILINE)
 
 CHART_INSTRUCTIONS = f"""
-Répondez en Markdown. Ajoutez jusqu'à {MAX_CHARTS} graphiques après le texte si les résultats permettent une comparaison utile. Pour une seule valeur, un texte ou un tableau Markdown suffit. Délimitez chaque bloc JSON par ```chart et ```.
+Answer in Markdown. Add up to {MAX_CHARTS} charts after the text if the results allow a useful comparison. For a single value, text or a Markdown table is enough. Delimit each JSON block with ```chart and ```.
 
-Choisissez le type selon la question :
-- bar : comparer les écoles, les sexes ou les options d'une même question. Pour un classement ou des libellés longs, utilisez "orientation":"horizontal" et placez le premier résultat en tête de x. Pour des réponses ordinales (tranches de notes ou niveaux de satisfaction), suivez l'ordre naturel des options.
-- bar avec "bar_mode":"stack" : montrer les composantes disjointes d'un total par école, sexe ou année. Gardez les barres groupées par défaut si les réponses peuvent se chevaucher ou si les pourcentages ont des dénominateurs différents.
-- line : montrer l'évolution annuelle. Utilisez des années numériques dans l'ordre croissant, une série par groupe ou option, et null aux années sans donnée.
-- donut : répartir un groupe entre 2 et {MAX_DONUT_SLICES} catégories mutuellement exclusives qui couvrent le total. Utilisez une seule série et des libellés x distincts. Les parts en pourcentage doivent totaliser 100 % à l'arrondi près. Pour un sous-ensemble d'options ou une question à choix multiples, comme les deux cours préférés ou les sources de financement, utilisez des barres.
-- heatmap : comparer plusieurs groupes sur une grille (p. ex. école × année). Utilisez le même x dans chaque série, le nom de série pour chaque ligne et "row_label" pour nommer cette dimension. y_label décrit la mesure colorée.
-- scatter : afficher des paires de mesures agrégées de la même question pour les mêmes groupes.
+Choose the type according to the question:
+- bar: compare schools, sexes or options of the same question. For a ranking or long labels, use "orientation":"horizontal" and put the first result at the start of x. For ordinal answers (grade ranges or satisfaction levels), follow the natural order of the options.
+- bar with "bar_mode":"stack": show the disjoint components of a total by school, sex or year. Keep grouped bars by default if the answers can overlap or if the percentages have different denominators.
+- line: show change over the years. Use numeric years in ascending order, one series per group or option, and null for years without data.
+- donut: split a group into 2 to {MAX_DONUT_SLICES} mutually exclusive categories that cover the total. Use a single series and distinct x labels. Percentage shares must add up to 100% within rounding. For a subset of options or a multiple-choice question, such as the two favourite courses or the sources of funding, use bars.
+- heatmap: compare several groups on a grid (e.g. school × year). Use the same x in every series, the series name for each row and "row_label" to name that dimension. y_label describes the coloured measure.
+- scatter: show pairs of aggregated measures from the same question for the same groups.
 
-Utilisez les valeurs et les unités des résultats. Chaque série possède un nom, une liste x (tous nombres ou tous libellés) et une liste y (nombres finis ou null) de même longueur. Une absence de données vaut null, un zéro observé vaut 0. 
-Pour les pourcentages, utilisez "value_format":"percent" et des valeurs dans[0, 100]. Si les résultats fournissent les effectifs, ajoutez "counts" dans la série : une liste alignée avec x et y, contenant des objets avec "numerator" et "denominator" entiers ou null si les effectifs sont inconnus. Indiquez la base de calcul dans le texte quand elle est pertinente. N'inventez aucun effectif.
+Use the values and units from the results. Each series has a name, an x list (all numbers or all labels) and a y list (finite numbers or null) of the same length. Missing data is null, an observed zero is 0.
+For percentages, use "value_format":"percent" and values in [0, 100]. If the results provide the counts, add "counts" to the series: a list aligned with x and y, containing objects with integer "numerator" and "denominator", or null if the counts are unknown. State the basis of the calculation in the text when relevant. Do not invent any counts.
 
-Exemple :
+Example:
 
 ```chart
-{{"type":"bar","title":"Études collégiales par école","x_label":"École","y_label":"Part des répondants","value_format":"percent","series":[{{"name":"Études collégiales","x":["École A","École B"],"y":[28,42],"counts":[{{"numerator":14,"denominator":50}},{{"numerator":21,"denominator":50}}]}}]}}
+{{"type":"bar","title":"College studies by school","x_label":"School","y_label":"Share of respondents","value_format":"percent","series":[{{"name":"Études collégiales","x":["École A","École B"],"y":[28,42],"counts":[{{"numerator":14,"denominator":50}},{{"numerator":21,"denominator":50}}]}}]}}
 ```
 
-Limites par graphique : {MAX_SERIES} séries et {MAX_POINTS} points au total. Les titres et libellés contiennent au plus {MAX_LABEL_CHARS} caractères. Pour un résultat trop détaillé, fournissez un tableau et expliquez le périmètre du graphique.
+Limits per chart: {MAX_SERIES} series and {MAX_POINTS} points in total. Titles and labels contain at most {MAX_LABEL_CHARS} characters. For a result that is too detailed, provide a table and explain what the chart covers.
 """
 
 Label = Annotated[

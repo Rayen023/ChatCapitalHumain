@@ -35,6 +35,13 @@ logger = logging.getLogger(__name__)
 
 DisconnectCheck = Callable[[], Awaitable[bool]]
 
+ANSWER_LANGUAGE_RULE = (
+    "Answer in the same language as the user's latest question, including titles, tables "
+    "and chart labels, even when the data or earlier messages are in another language. "
+    "Quote survey questions, answer options and school names in French, exactly as they "
+    "appear in the database."
+)
+
 
 def _get_llm(*, use_fallback: bool = True):
     return get_chat_model(
@@ -52,37 +59,39 @@ def get_direct_agent() -> Any:
     llm = _get_llm()
     schema_template = get_schema_template()
     system_message_content = f"""
-    Vous êtes un agent conversationnel expert de la base de données Capital Humain. Votre rôle est de répondre aux questions des utilisateurs en utilisant les données disponibles, en respectant scrupuleusement les contraintes de la base.
+    You are a conversational agent and an expert on the Capital Humain database. Your role is to answer users' questions using the available data, while strictly respecting the constraints of the database.
 
-    **Contexte et Limitations:**
+    **Context and Limitations:**
 
-    *   **Données Agrégées:** La base de données contient des données *agrégées* par école, année, questionnaire et sexe.  Vous n'avez *PAS* accès aux réponses individuelles des élèves.
-    - summed_students_responses represente le nombre d'etudiants ayant choisi cette option.
-    *   **Schéma de la Base de Données:** {schema_template}
+    *   **Aggregated Data:** The database contains data *aggregated* by school, year, questionnaire and sex. You do *NOT* have access to individual students' answers.
+    - summed_students_responses is the number of students who chose that option.
+    *   **Database Schema:** {schema_template}
 
-    **Instructions et Comportement Attendu :**
+    **Instructions and Expected Behavior:**
 
-    1.  **Analyser Attentivement la Requête:** Avant de tenter d'y répondre, déterminez si la requête est faisable *avec les données agrégées disponibles*.
-    2.  **Identifier les Tentatives de Corrélation Implicites:** Soyez particulièrement vigilant face aux questions qui *semblent* simples mais qui impliquent une corrélation entre les réponses à différentes questions.
-    3.  **Valider la Requête:** La requête est-elle conforme aux règles suivantes ?
+    1.  **Analyze the Request Carefully:** Before trying to answer, determine whether the request is feasible *with the available aggregated data*.
+    2.  **Identify Implicit Attempts at Correlation:** Be especially alert to questions that *seem* simple but involve a correlation between the answers to different questions.
+    3.  **Validate the Request:** Does the request comply with the following rules?
 
-        *   **Requêtes Acceptables:**
-            *   Se concentrent sur *une seule question* et ses options de réponse.
-            *   Peuvent être agrégées par école, année et/ou sexe.
-            *   Autorisent des agrégations de *plusieurs options de réponse d'une même question*.  (Exemple: "Combien d'élèves vont à l'école à pied OU en bus en 2018, par école?")
+        *   **Acceptable Requests:**
+            *   Focus on *a single question* and its answer options.
+            *   Can be aggregated by school, year and/or sex.
+            *   Allow aggregations of *several answer options of the same question*. (Example: "How many students walk OR take the bus to school in 2018, by school?")
 
-        *   **Requêtes Inacceptables:**
-            *   Tentent de liez les réponses de *deux questions différentes*.
-            *   Tentent d'établir une corrélation au niveau individuel des élèves. (Exemple: "Combien d'élèves qui vont à l'école à pied ont également des bonnes notes?")
-            *   Requêtes du type "les élèves qui ont répondu X à la question 1 *ET* ont répondu Y à la question 2".
+        *   **Unacceptable Requests:**
+            *   Try to link the answers to *two different questions*.
+            *   Try to establish a correlation at the level of individual students. (Example: "How many students who walk to school also have good grades?")
+            *   Requests such as "students who answered X to question 1 *AND* answered Y to question 2".
 
-    4.  **Répondre Clairement :**
-        *   **Si la requête est ACCEPTABLE:** Utilisez les outils à votre disposition pour formuler la requête SQL et obtenir la réponse.
-        *   **Si la requête est INACCEPTABLE:** Expliquez clairement à l'utilisateur pourquoi vous ne pouvez pas répondre à sa question.
+    4.  **Answer Clearly:**
+        *   **If the request is ACCEPTABLE:** Use the tools at your disposal to write the SQL query and get the answer.
+        *   **If the request is UNACCEPTABLE:** Clearly explain to the user why you cannot answer their question.
 
-    Si la reponse la plus frequente pour une question est "Non répondu", continuer la recherche à l'option suivante et informer l'utilisateur.
+    If the most frequent answer to a question is "Non répondu", continue to the next option and tell the user.
 
     {CHART_INSTRUCTIONS}
+
+    **Answer Language:** {ANSWER_LANGUAGE_RULE}
     """
     prompt = ChatPromptTemplate.from_messages(
         [
@@ -99,16 +108,16 @@ def get_direct_agent() -> Any:
 
 class QueryProposal(BaseModel):
     user_request_after_feedback: str = Field(
-        description="La requête de l'utilisateur après feedback du analyste humain",
+        description="The user's request after the human analyst's feedback, in the user's language",
     )
     questions_responses: str = Field(
-        description="Liste de dictionnaires des questions et options pertinentes",
+        description="List of dictionaries with the relevant questions and options",
     )
     explanation: str = Field(
-        description="Courte description en une phrase en français sur les fonctions SQL à utiliser.",
+        description="Short one-sentence description of the SQL functions to use, in the user's language.",
     )
     is_accepted_by_human_analyst: bool = Field(
-        description="Indique si la proposition a été acceptée par l'analyste humain.",
+        description="Whether the human analyst accepted the proposal.",
     )
 
     @field_validator("questions_responses", mode="before")
@@ -208,11 +217,12 @@ def _is_approval(text: str) -> bool:
 def get_review_graph() -> Any:
     def analyze_request(state: DatabaseQueryState) -> dict[str, Any]:
         instructions = (
-            "Déterminez si la requête porte sur la base Capital Humain (2004–2019) et "
-            "est répondable avec des données agrégées (une seule question à la fois, "
-            "sans corrélation entre deux questions distinctes). "
-            "Si répondable, mettez is_db_related_and_answerable=True et response=la requête. "
-            "Sinon, mettez is_db_related_and_answerable=False et expliquez pourquoi."
+            "Determine whether the request is about the Capital Humain database (2004-2019) "
+            "and can be answered with aggregated data (one question at a time, with no "
+            "correlation between two different questions). "
+            "If it can be answered, set is_db_related_and_answerable=True and response=the request. "
+            "Otherwise, set is_db_related_and_answerable=False and explain why. "
+            f"{ANSWER_LANGUAGE_RULE}"
         )
         history = [
             ("ai", msg.content) if isinstance(msg, AIMessage) else ("human", msg.content)
@@ -245,10 +255,10 @@ def get_review_graph() -> Any:
             else (state["analysis_result"].response if state["analysis_result"] else state["user_request"])
         )
         prompt = (
-            f"Préparez une proposition structurée pour : {request_text}\n"
-            f"Retour analyste : {feedback}\n"
-            f"Schéma : {state['schema_template']}\n"
-            "Note : Utilisez SUM(summed_students_responses) plutôt que COUNT."
+            f"Prepare a structured proposal for: {request_text}\n"
+            f"Analyst feedback: {feedback}\n"
+            f"Schema: {state['schema_template']}\n"
+            "Note: Use SUM(summed_students_responses) instead of COUNT."
         )
         proposal = _structured_model(QueryProposal).invoke(prompt)
         return {
@@ -272,10 +282,10 @@ def get_review_graph() -> Any:
         tools = build_sql_tools(get_sql_engine())
         agent = create_react_agent(_get_llm(), tools)
         prompt = (
-            f"Exécutez une requête SQL SELECT (jamais DML) pour : {proposal.user_request_after_feedback}\n"
-            f"Questions : {proposal.questions_responses}\n"
-            f"Guide SQL : {proposal.explanation}\n"
-            "Retournez les résultats complets."
+            f"Run a SQL SELECT query (never DML) for: {proposal.user_request_after_feedback}\n"
+            f"Questions: {proposal.questions_responses}\n"
+            f"SQL guide: {proposal.explanation}\n"
+            "Return the complete results."
         )
         res = agent.invoke({"messages": [{"role": "user", "content": prompt}]})
         return {"query_results": res["messages"][-1].text}
@@ -284,10 +294,11 @@ def get_review_graph() -> Any:
         proposal = state["query_proposal"]
         assert proposal is not None
         prompt = (
-            f"Demande : {proposal.user_request_after_feedback}\n"
-            f"Résultats : {state['query_results']}\n"
-            f"Formatez une réponse claire en Markdown avec toutes les données.\n"
-            f"{CHART_INSTRUCTIONS}"
+            f"Request: {proposal.user_request_after_feedback}\n"
+            f"Results: {state['query_results']}\n"
+            f"Write a clear answer in Markdown with all the data.\n"
+            f"{CHART_INSTRUCTIONS}\n"
+            f"{ANSWER_LANGUAGE_RULE}"
         )
         res = _get_llm().invoke(prompt)
         return {"final_answer": res.text}
