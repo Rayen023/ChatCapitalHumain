@@ -9,7 +9,11 @@ from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
 
 from backend.core.config import get_env_bool
-from backend.core.limits import enforce_chat_rate_limit, enforce_transcribe_rate_limit
+from backend.core.limits import (
+    MAX_MESSAGE_CHARS,
+    enforce_chat_rate_limit,
+    enforce_transcribe_rate_limit,
+)
 from backend.core.sse import TurnRegistry, stream_sse_response
 from backend.core.transcription import (
     TranscribeRequest,
@@ -30,21 +34,21 @@ turn_registry = TurnRegistry()
 
 class HistoryMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=50000)
+    content: str = Field(min_length=1)
 
 
 class ChatRequest(BaseModel):
-    turn_id: str = Field(min_length=1, max_length=128)
-    message: str = Field(min_length=1, max_length=10000)
-    conversation_id: str | None = Field(default=None, max_length=128)
-    history: list[HistoryMessage] = Field(default_factory=list, max_length=200)
+    turn_id: str = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    conversation_id: str | None = Field(default=None)
+    history: list[HistoryMessage] = Field(default_factory=list)
     mode: Literal["direct", "review"] = "direct"
     action: Literal["approve", "cancel"] | None = None
 
 
 class QuestionSearchRequest(BaseModel):
-    query: str = Field(default="", max_length=500)
-    topic: str | None = Field(default=None, max_length=200)
+    query: str = Field(default="")
+    topic: str | None = Field(default=None)
     type_id: int | None = Field(default=None, ge=1, le=5)
     question_id: int | None = Field(default=None, ge=1, le=52)
 
