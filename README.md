@@ -55,7 +55,8 @@ The system implements two distinct agent architectures:
 - **Frontend**: Streamlit
 - **Database**: PostgreSQL
 - **LLM Integration**: LangChain, LangGraph
-- **Chat models** use `meta/muse-ember-1.1`, with `openai/gpt-6.1-terra` as a fallback. `DEFAULT_MODEL`, `FALLBACK_MODEL` and `REASONING_EFFORT` (such as `low`) set the models and thinking level.
+- **Chat models** use `~deepseek/deepseek-flash-latest`, with `meta/muse-ember-1.1` as a fallback. `DEFAULT_MODEL`, `FALLBACK_MODEL`, `REASONING_EFFORT` (`low`), and `FALLBACK_REASONING_EFFORT` (`medium`) set the models and thinking levels.
+- **Voice dictation** uses `ASR_MODEL` (`cohere/transcribe-2-nano`) with `ASR_FALLBACK_MODEL` (`qwen/qwen-audio-3.1-asr-flash`) via `/api/transcribe`.
 - **Embeddings** use Voyage `voyage-4`, with `mongodb/voyage-4` through OpenRouter as a fallback.
 - **Reranking** uses Voyage `rerank-3`, with `mongodb/rerank-3-lite` and `cohere/rerank-5-fast` as fallbacks.
 - **Vector Search**: FAISS

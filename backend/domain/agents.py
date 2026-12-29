@@ -18,7 +18,11 @@ from langgraph.prebuilt import create_react_agent
 from openai import APIConnectionError, InternalServerError, RateLimitError
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from backend.core.llm import get_chat_model
+from backend.core.llm import (
+    get_chat_model,
+    get_fallback_reasoning_effort,
+    get_reasoning_effort,
+)
 from backend.core.sse import format_sse
 from backend.domain.charts import CHART_INSTRUCTIONS, extract_validated_charts
 from backend.domain.config import (
@@ -43,20 +47,36 @@ ANSWER_LANGUAGE_RULE = (
 )
 
 
-def _get_llm(*, use_fallback: bool = True):
+def _get_llm(*, use_fallback: bool = False):
+    if use_fallback:
+        fallback_model = get_fallback_model()
+        if not fallback_model or fallback_model == get_default_model():
+            return None
+        return get_chat_model(
+            model=fallback_model,
+            fallback_model=None,
+            temperature=0.0,
+            max_output_tokens=get_chat_max_output_tokens(),
+            timeout_seconds=get_openrouter_timeout(),
+            max_retries=get_openrouter_max_retries(),
+            reasoning_effort=get_fallback_reasoning_effort(),
+        )
     return get_chat_model(
         model=get_default_model(),
-        fallback_model=get_fallback_model() if use_fallback else None,
+        fallback_model=None,
         temperature=0.0,
         max_output_tokens=get_chat_max_output_tokens(),
         timeout_seconds=get_openrouter_timeout(),
         max_retries=get_openrouter_max_retries(),
+        reasoning_effort=get_reasoning_effort(),
     )
 
 
-@lru_cache(maxsize=1)
-def get_direct_agent() -> Any:
-    llm = _get_llm()
+@lru_cache(maxsize=2)
+def get_direct_agent(*, use_fallback: bool = False) -> Any:
+    llm = _get_llm(use_fallback=use_fallback)
+    if llm is None:
+        return None
     schema_template = get_schema_template()
     system_message_content = f"""
     You are a conversational agent and an expert on the Capital Humain database. Your role is to answer users' questions using the available data, while strictly respecting the constraints of the database.
@@ -158,21 +178,12 @@ def _structured_model(output_schema: type[BaseModel]) -> Any:
         )
         | _require_structured_result
     )
-    fallback_model = get_fallback_model()
+    fallback_llm = _get_llm(use_fallback=True)
     parse_errors = (OutputParserException, ValidationError)
-    if not fallback_model or fallback_model == get_default_model():
+    if fallback_llm is None:
         return primary.with_retry(
             retry_if_exception_type=parse_errors, stop_after_attempt=2
         )
-
-    fallback_llm = get_chat_model(
-        model=fallback_model,
-        fallback_model=None,
-        temperature=0.0,
-        max_output_tokens=get_chat_max_output_tokens(),
-        timeout_seconds=get_openrouter_timeout(),
-        max_retries=get_openrouter_max_retries(),
-    )
     fallback = (
         fallback_llm.with_structured_output(output_schema, method="function_calling")
         | _require_structured_result
@@ -280,14 +291,21 @@ def get_review_graph() -> Any:
         proposal = state["query_proposal"]
         assert proposal is not None
         tools = build_sql_tools(get_sql_engine())
-        agent = create_react_agent(_get_llm(), tools)
         prompt = (
             f"Run a SQL SELECT query (never DML) for: {proposal.user_request_after_feedback}\n"
             f"Questions: {proposal.questions_responses}\n"
             f"SQL guide: {proposal.explanation}\n"
             "Return the complete results."
         )
-        res = agent.invoke({"messages": [{"role": "user", "content": prompt}]})
+        try:
+            agent = create_react_agent(_get_llm(use_fallback=False), tools)
+            res = agent.invoke({"messages": [{"role": "user", "content": prompt}]})
+        except Exception:
+            backup = _get_llm(use_fallback=True)
+            if backup is None:
+                raise
+            agent = create_react_agent(backup, tools)
+            res = agent.invoke({"messages": [{"role": "user", "content": prompt}]})
         return {"query_results": res["messages"][-1].text}
 
     def finalize_query(state: DatabaseQueryState) -> dict[str, Any]:
@@ -300,7 +318,13 @@ def get_review_graph() -> Any:
             f"{CHART_INSTRUCTIONS}\n"
             f"{ANSWER_LANGUAGE_RULE}"
         )
-        res = _get_llm().invoke(prompt)
+        try:
+            res = _get_llm(use_fallback=False).invoke(prompt)
+        except Exception:
+            backup = _get_llm(use_fallback=True)
+            if backup is None:
+                raise
+            res = backup.invoke(prompt)
         return {"final_answer": res.text}
 
     builder = StateGraph(DatabaseQueryState)
@@ -341,8 +365,20 @@ async def stream_direct_events(
     yield format_sse("status", {"turn_id": turn_id, "phase": "retrieval"})
 
     try:
-        agent = get_direct_agent()
-        result = await asyncio.to_thread(agent.invoke, {"messages": lc_messages})
+        agent = get_direct_agent(use_fallback=False)
+        try:
+            result = await asyncio.to_thread(agent.invoke, {"messages": lc_messages})
+        except Exception as primary_error:
+            backup_agent = get_direct_agent(use_fallback=True)
+            if backup_agent is None:
+                raise
+            logger.warning(
+                "Primary direct SQL agent failed (%s); trying fallback model",
+                type(primary_error).__name__,
+            )
+            result = await asyncio.to_thread(
+                backup_agent.invoke, {"messages": lc_messages}
+            )
         if await is_disconnected():
             return
     except asyncio.CancelledError:

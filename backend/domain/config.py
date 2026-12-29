@@ -8,7 +8,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CLIENT_BUILD_DIR = REPO_ROOT / "frontend" / "build" / "client"
 SCHEMA_TEMPLATE_PATH = REPO_ROOT / "utils" / "schema_template.txt"
 
-DEFAULT_MODEL_FALLBACK = "deepseek/deepseek-v4.1-flash-1017"
+DEFAULT_MODEL_FALLBACK = "~deepseek/deepseek-flash-latest"
 
 
 def get_database_url() -> str:

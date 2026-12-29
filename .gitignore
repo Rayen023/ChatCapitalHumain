@@ -170,3 +170,5 @@ cython_debug/
 /frontend/build/
 /frontend/.react-router/
 
+
+frontend/public/vad/

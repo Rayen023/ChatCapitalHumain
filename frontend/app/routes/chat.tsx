@@ -245,6 +245,7 @@ export default function ChatRoute() {
             placeholder={strings.placeholder}
             sendLabel={common.send}
             stopLabel={common.stop}
+            language={language}
           />
         </div>
       }
